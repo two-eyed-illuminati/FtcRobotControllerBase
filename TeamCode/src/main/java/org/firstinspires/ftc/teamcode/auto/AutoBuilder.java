@@ -10,6 +10,7 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
+import org.firstinspires.ftc.teamcode.auto.utils.OptimizedPaths;
 import org.firstinspires.ftc.teamcode.auto.vis.AutoPlan;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
@@ -68,6 +69,11 @@ public class AutoBuilder {
   public AutoBuilder then(Command command) {
     commands.add(command);
     return advance(plan.add(command));
+  }
+
+  /** Drives to bluePose along a path optimized at build time; see OptimizedPaths. */
+  public AutoBuilder optimizedPath(Pose bluePose) {
+    return then(drive(OptimizedPaths.get(currentPose, Robot.toField(bluePose))));
   }
 
   public AutoBuilder then(Command command, double simSeconds) {
