@@ -26,9 +26,13 @@ public abstract class TeleOpMode extends OpMode {
 
   @Override
   public final void stop() {
+    onStop();
     Scheduler.reset();
   }
 
   protected void onLoop() {
+  }
+
+  protected void onStop() {
   }
 }

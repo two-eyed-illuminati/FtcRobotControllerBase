@@ -1,25 +1,30 @@
 package org.firstinspires.ftc.teamcode.utils;
 
-import com.qualcomm.robotcore.util.ElapsedTime;
-
+//Feedforward + feedback in volts. Gains come from the "Tune <mechanism>" OpModes.
 public class Controller {
-    double pCoefficient;
-    double dCoefficient;
-    double feedforwardCoefficient;
-    double oldError = 0;
-    ElapsedTime timeSinceOld;
-    public Controller(double pCoefficient, double dCoefficient, double feedforwardCoefficient){
-        this.pCoefficient = pCoefficient;
-        this.dCoefficient = dCoefficient;
-        this.feedforwardCoefficient = feedforwardCoefficient;
-        timeSinceOld = new ElapsedTime();
-    }
-    public double getPower(double currPos, double targetPos){
-        double power = feedforwardCoefficient * targetPos +
-                pCoefficient * (targetPos-currPos) +
-                dCoefficient * (targetPos-currPos - oldError) / timeSinceOld.seconds();
-        oldError = targetPos-currPos;
-        timeSinceOld.reset();
-        return power;
-    }
+  public double kS;
+  public double kV;
+  public double kP;
+  public double kD;
+
+  public Controller(double kS, double kV, double kP, double kD) {
+    this.kS = kS;
+    this.kV = kV;
+    this.kP = kP;
+    this.kD = kD;
+  }
+
+  public double velocityVolts(double measured, double target) {
+    return kS * Math.signum(target) + kV * target + kP * (target - measured);
+  }
+
+  //Derivative on the measurement, so a target change gives no kick
+  public double positionVolts(double measured, double measuredRate, double target) {
+    double error = target - measured;
+    return kS * Clamp.clamp(error, -1, 1) + kP * error - kD * measuredRate;
+  }
+
+  public static double toPower(double volts, double batteryVolts) {
+    return Clamp.clamp(volts / batteryVolts, -1, 1);
+  }
 }

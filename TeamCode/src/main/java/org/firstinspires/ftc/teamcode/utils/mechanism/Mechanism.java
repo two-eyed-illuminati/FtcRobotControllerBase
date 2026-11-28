@@ -10,6 +10,8 @@ public abstract class Mechanism {
     public double maxVel; //Max velocity in position units per second
     public double targetPos = 0;
     public double targetVel = 0;
+    public double maxVolts = 12; //Voltage cap while auto-tuning
+    public double topFraction = 0.5; //Highest tuning voltage = topFraction * maxVolts
 
     public Mechanism(double minPos, double maxPos, double maxVel, Controller controller){
         this.minPos = minPos;

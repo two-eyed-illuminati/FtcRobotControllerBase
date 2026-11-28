@@ -5,9 +5,10 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.utils.Clamp;
 import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.RobotBase;
 
 //For a Continuous Motor Mechanism, set/getPos = set/getVel
-public class ContinuousMotorMechanism extends Mechanism {
+public class ContinuousMotorMechanism extends Mechanism implements VoltageDriven {
     public final DcMotorEx motor;
     public final double posPerEncoderTick;
 
@@ -38,10 +39,11 @@ public class ContinuousMotorMechanism extends Mechanism {
         targetVel = Clamp.clamp(vel, minPos, maxPos);
         targetPos = targetVel;
         if(!usingCustomController) {
+            motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
             motor.setVelocity(targetVel / posPerEncoderTick);
         }
         else{
-            motor.setPower(controller.getPower(getVel(), targetVel));
+            setVolts(controller.velocityVolts(getVel(), targetVel));
         }
     }
 
@@ -50,6 +52,15 @@ public class ContinuousMotorMechanism extends Mechanism {
         if(usingCustomController) motor.setPower(0);
     }
 
+    public void setVolts(double volts) {
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        motor.setPower(Controller.toPower(volts, RobotBase.batteryVolts()));
+    }
+
+    @Override
+    public double unitsPerTick() {
+        return Math.abs(posPerEncoderTick);
+    }
     @Override
     public void setPos(double pos, double maxVel) {
         setVel(pos);

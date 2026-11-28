@@ -9,6 +9,8 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
@@ -22,6 +24,9 @@ public class RobotBase{
   public static Follower follower;
   public static MultipleTelemetry telemetry;
   private static List<LynxModule> hubs = new ArrayList<>();
+  private static List<VoltageSensor> voltageSensors = new ArrayList<>();
+  private static final ElapsedTime batteryAge = new ElapsedTime();
+  private static double battery = 12;
   private static HardwareMap hardwareMap;
   private static Telemetry dsTelemetry;
   private static RobotBase game = new RobotBase();
@@ -53,6 +58,8 @@ public class RobotBase{
     for (LynxModule hub : hubs) {
       hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
     }
+    voltageSensors = hardwareMap.getAll(VoltageSensor.class);
+    readBattery();
 
     game.onInit(hardwareMap);
 
@@ -109,6 +116,28 @@ public class RobotBase{
     for (LynxModule hub : hubs) {
       hub.clearBulkCache();
     }
+  }
+
+  //Lowest hub voltage, refreshed at most every 0.25 s
+  public static double batteryVolts(){
+    if(batteryAge.seconds() > 0.25){
+      readBattery();
+    }
+    return battery;
+  }
+
+  private static void readBattery(){
+    double lowest = Double.POSITIVE_INFINITY;
+    for (VoltageSensor sensor : voltageSensors) {
+      double volts = sensor.getVoltage();
+      if(volts > 0){
+        lowest = Math.min(lowest, volts);
+      }
+    }
+    if(lowest != Double.POSITIVE_INFINITY){
+      battery = lowest;
+    }
+    batteryAge.reset();
   }
 
   public static Pose toField(Pose bluePose){

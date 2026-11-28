@@ -5,8 +5,9 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.utils.Clamp;
 import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.RobotBase;
 
-public class MotorMechanism extends Mechanism{
+public class MotorMechanism extends Mechanism implements VoltageDriven{
     public final DcMotorEx motor;
     public final double minEncoderPos;
     public final double maxEncoderPos;
@@ -51,16 +52,27 @@ public class MotorMechanism extends Mechanism{
 
     @Override
     public void setPos(double pos, double maxVel){
-        double targetEncoderPos = Clamp.clamp(toEncoderPos(pos), minEncoderPos, maxEncoderPos);
-        if(!usingCustomController) {
-            motor.setVelocity(Math.abs(((maxEncoderPos - minEncoderPos)/(maxPos - minPos))*maxVel));
-            motor.setTargetPosition((int) targetEncoderPos);
-        }
-        else{
-            motor.setPower(controller.getPower(motor.getCurrentPosition(), targetEncoderPos));
-        }
         targetPos = Clamp.clamp(pos, minPos, maxPos);
         targetVel = maxVel;
+        if(!usingCustomController) {
+            motor.setTargetPosition((int) Clamp.clamp(toEncoderPos(pos), minEncoderPos, maxEncoderPos));
+            motor.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+            motor.setVelocity(Math.abs(((maxEncoderPos - minEncoderPos)/(maxPos - minPos))*maxVel));
+        }
+        else{
+            setVolts(controller.positionVolts(getPos(), getVel(), targetPos));
+        }
+    }
+
+    @Override
+    public void setVolts(double volts){
+        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        motor.setPower(Controller.toPower(volts, RobotBase.batteryVolts()));
+    }
+
+    @Override
+    public double unitsPerTick(){
+        return Math.abs((maxPos - minPos)/(maxEncoderPos - minEncoderPos));
     }
 
     @Override
