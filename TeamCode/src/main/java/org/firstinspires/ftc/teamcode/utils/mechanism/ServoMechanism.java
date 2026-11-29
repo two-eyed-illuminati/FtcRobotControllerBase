@@ -37,8 +37,12 @@ public class ServoMechanism extends Mechanism{
         super(minPos, maxPos, maxVel*360, controller);
         this.minServoPos = minServoPos;
         this.maxServoPos = maxServoPos;
-        this.prevPos = servo.getPosition();
+        this.prevPos = toDegrees(servo.getPosition());
         this.servo = servo;
+    }
+
+    public ServoMechanism(Servo servo, double minPos, double maxPos, double minServoPos, double maxServoPos, double maxVel){
+        this(servo, minPos, maxPos, minServoPos, maxServoPos, maxVel, null);
     }
 
     @Override

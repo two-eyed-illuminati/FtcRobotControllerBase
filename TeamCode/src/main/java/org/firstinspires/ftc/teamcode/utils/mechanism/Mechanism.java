@@ -16,7 +16,7 @@ public abstract class Mechanism {
         this.maxPos = maxPos;
         this.maxVel = maxVel;
         this.controller = controller;
-        this.usingCustomController = true;
+        this.usingCustomController = controller != null;
     }
     public Mechanism(double minPos, double maxPos, double maxVel){
         this(minPos, maxPos, maxVel, null);
@@ -27,6 +27,7 @@ public abstract class Mechanism {
     public void setPos(double pos){
         setPos(pos, maxVel);
     }
+    public void stopSoftwareControl(){}
     public abstract double getPos();
     public abstract double getVel();
 }

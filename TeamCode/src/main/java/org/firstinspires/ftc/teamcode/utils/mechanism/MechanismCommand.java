@@ -15,11 +15,11 @@ public class MechanismCommand implements Command {
         GO_TO,
         GO_LESS
     }
-    private Mode mode;
+    private final Mode mode;
     private final Mechanism mechanism;
-    private double targetPos;
-    private double maxVel;
-    private double margin;
+    private final double targetPos;
+    private final double maxVel;
+    private final double margin;
 
     public MechanismCommand(Mechanism mechanism, double targetPos, double maxVel, Mode mode, double margin){
         this.mode = mode;
@@ -34,24 +34,20 @@ public class MechanismCommand implements Command {
         this.mechanism = mechanism;
         this.targetPos = mechanism.getPos();
         this.maxVel = mechanism.maxVel;
-        this.margin = mechanism.maxVel * 0.05;
+        this.margin = (mechanism.maxPos - mechanism.minPos) * 0.01;
     }
 
     public MechanismCommand setMode(Mode mode){
-        this.mode = mode;
-        return this;
+        return new MechanismCommand(mechanism, targetPos, maxVel, mode, margin);
     }
     public MechanismCommand setTargetPos(double targetPos){
-        this.targetPos = targetPos;
-        return this;
+        return new MechanismCommand(mechanism, targetPos, maxVel, mode, margin);
     }
     public MechanismCommand setMaxVel(double maxVel){
-        this.maxVel = maxVel;
-        return this;
+        return new MechanismCommand(mechanism, targetPos, maxVel, mode, margin);
     }
     public MechanismCommand setMargin(double margin){
-        this.margin = margin;
-        return this;
+        return new MechanismCommand(mechanism, targetPos, maxVel, mode, margin);
     }
 
     public boolean running(){
@@ -69,7 +65,7 @@ public class MechanismCommand implements Command {
 
     @Override
     public Set<Object> requirements() {
-        return Collections.emptySet();
+        return Collections.singleton(mechanism);
     }
 
     @Override
@@ -84,7 +80,7 @@ public class MechanismCommand implements Command {
 
     @Override
     public ConflictBehavior conflictBehavior() {
-        return ConflictBehavior.CANCEL;
+        return ConflictBehavior.OVERRIDE;
     }
 
     @Override
@@ -94,6 +90,7 @@ public class MechanismCommand implements Command {
 
     @Override
     public void start() {
+        execute();
     }
 
     @Override
@@ -116,5 +113,6 @@ public class MechanismCommand implements Command {
 
     @Override
     public void end(EndCondition condition) {
+        mechanism.stopSoftwareControl();
     }
 }

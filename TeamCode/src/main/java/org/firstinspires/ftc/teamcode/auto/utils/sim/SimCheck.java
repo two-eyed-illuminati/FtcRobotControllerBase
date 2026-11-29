@@ -51,7 +51,7 @@ public final class SimCheck {
     List<Path> paths = Arrays.asList(pathArray);
     if (args.length > 0) {
       AutoBuilder auto = new AutoBuilder().startAt(start);
-      for (Path path : paths) auto.followPath(path);
+      for (Path path : paths) auto.then(auto.drive(path));
       ExportAutoPath.export(auto, new File(args[0], id + ".pp"));
     }
     SimResult result = new PathSimulator(robot).simulate(start, paths);

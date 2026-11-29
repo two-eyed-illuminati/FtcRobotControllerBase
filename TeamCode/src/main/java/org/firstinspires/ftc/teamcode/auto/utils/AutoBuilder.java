@@ -39,11 +39,6 @@ public class AutoBuilder {
     return this;
   }
 
-  public AutoBuilder followPath(Path path) {
-    commands.add(drive(path));
-    return this;
-  }
-
   public AutoBuilder then(Command command) {
     commands.add(command);
     return this;
@@ -73,10 +68,14 @@ public class AutoBuilder {
     return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   }
 
+  //EXAMPLE MOVEMENT GoToCenter
+  
+  //First, a config class; this holds default values that the movement uses and can be overridden by individual auto op modes
   public static class GoToCenter {
     public Pose endPose = CENTER;
   }
 
+  //Then, a general function; no parameters, infers config values from current pose and current state
   public AutoBuilder goToCenter() {
     GoToCenter config = new GoToCenter();
     Pose facing180 = CENTER.withHeading(Math.PI);
@@ -87,9 +86,9 @@ public class AutoBuilder {
     return goToCenter(config);
   }
 
+  //Finally, a specific function; takes in the config and actually adds the command
   public AutoBuilder goToCenter(GoToCenter config) {
     Pose end = Robot.toField(config.endPose);
-    commands.add(drive(line(currentPose, end).linear(currentPose, end)));
-    return this;
+    return then(drive(line(currentPose, end).linear(currentPose, end)));
   }
 }
