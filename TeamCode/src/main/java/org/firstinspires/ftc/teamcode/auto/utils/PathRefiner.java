@@ -10,8 +10,8 @@ import com.skeletonarmy.marrow.zones.Point;
 import com.skeletonarmy.marrow.zones.PolygonZone;
 import com.skeletonarmy.marrow.zones.Zone;
 
-import org.firstinspires.ftc.teamcode.auto.utils.sim.PathSimulator;
-import org.firstinspires.ftc.teamcode.auto.utils.sim.SimRobot;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
 import java.util.Arrays;
@@ -27,7 +27,7 @@ import java.util.Set;
  * around the best one. Score is simulated arrival time + ROTATION_COST * turned radians,
  * and every kept path stays OBSTACLE_CLEARANCE away from obstacles and the walls.
  */
-final class PathRefiner {
+public final class PathRefiner {
   private static final int TRIAL_LIMIT = 200;
   private static final double[] COARSE_STEP_SCALES = {1, 0.5};
   private static final double FINE_STEP_SCALE = 0.25;
@@ -105,7 +105,7 @@ final class PathRefiner {
     this.obstacles = obstacles;
   }
 
-  static RefinedPath refine(Pose start, Pose end, List<Zone> obstacles) {
+  public static RefinedPath refine(Pose start, Pose end, List<Zone> obstacles) {
     if (Math.hypot(end.x() - start.x(), end.y() - start.y()) <= GOAL_RADIUS) {
       System.out.println("  " + start + " -> " + end + ": already at the goal, driving a line");
       return RefinedPath.line();

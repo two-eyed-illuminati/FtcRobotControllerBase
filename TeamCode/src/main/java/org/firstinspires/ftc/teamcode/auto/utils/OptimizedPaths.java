@@ -37,12 +37,12 @@ public final class OptimizedPaths {
     WeaverConfig.apply();
   }
 
-  interface Optimizer {
+  public interface Optimizer {
     RefinedPath optimize(Pose start, Pose end, List<Zone> obstacles);
   }
 
   /** Set only on the computer (OptimizeAutoPaths, ExportAutoPath): optimizes a missing path. */
-  static Optimizer optimizer;
+  public static Optimizer optimizer;
 
   private static Properties stored;
 
