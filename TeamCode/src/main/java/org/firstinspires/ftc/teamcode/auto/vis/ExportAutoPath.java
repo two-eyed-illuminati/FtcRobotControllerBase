@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.auto.vis;
 import com.pedropathing.follower.Follower;
 
 import org.firstinspires.ftc.teamcode.auto.AutoBuilder;
+import org.firstinspires.ftc.teamcode.auto.utils.OptimizedPaths;
+import org.firstinspires.ftc.teamcode.auto.utils.PathRefiner;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimResult;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
