@@ -4,6 +4,7 @@ import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.TeleOp.utils.TeleOpMode;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
 @TeleOp(name = "Main TeleOp", group = "Main")
