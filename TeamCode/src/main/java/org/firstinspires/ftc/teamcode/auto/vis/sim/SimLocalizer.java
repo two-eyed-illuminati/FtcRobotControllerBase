@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto.utils.sim;
+package org.firstinspires.ftc.teamcode.auto.vis.sim;
 
 import com.pedropathing.localization.Localizer;
 import com.pedropathing.localization.MotionState;

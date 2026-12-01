@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto.utils.sim;
+package org.firstinspires.ftc.teamcode.auto.vis.sim;
 
 import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.drivetrain.DrivePowers;
@@ -8,6 +8,7 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathSegment;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -29,6 +30,11 @@ public final class PathSimulator {
   }
 
   public SimResult simulate(Pose start, List<Path> paths) {
+    return simulate(start, paths, Collections.nCopies(paths.size(), 0.0), 0);
+  }
+
+  /** pauses.get(i) seconds pass, with the follower holding, before path i starts; trailingPause passes after the last path. */
+  public SimResult simulate(Pose start, List<Path> paths, List<Double> pauses, double trailingPause) {
     SimResult result = new SimResult(CONTROL_DT, robot.assumptions);
 
     SimPhysics physics = new SimPhysics(robot.forward, robot.strafe, robot.turn);
@@ -51,6 +57,7 @@ public final class PathSimulator {
 
     State state = new State(result, physics, drivetrain, follower, foresight);
     for (int group = 0; group < paths.size(); group++) {
+      state.pass(pauses.get(group));
       follower.follow(paths.get(group));
       state.beginGroup(group, firstSegments.get(group), paths.get(group).getSegments().size());
       double groupStart = state.time();
@@ -65,6 +72,7 @@ public final class PathSimulator {
       result.event("pathEnd", state.time(), group, state.lastSegment(), physics.worldSpeed());
     }
 
+    state.pass(trailingPause);
     double settleStart = state.time();
     while (!state.settled() && state.time() - settleStart < MAX_SETTLE_SECONDS) state.tick();
     if (!state.settled()) {
@@ -108,6 +116,10 @@ public final class PathSimulator {
       this.group = group;
       this.firstSegment = firstSegment;
       this.segmentCount = segmentCount;
+    }
+
+    void pass(double seconds) {
+      for (long i = Math.round(seconds / CONTROL_DT); i > 0; i--) tick();
     }
 
     boolean settled() {

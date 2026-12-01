@@ -78,7 +78,7 @@ afterEvaluate {
         dependsOn("compileDebugJavaWithJavac")
         group = "application"
         description = "Exports the example autonomous to a Pedro Visualizer .pp file"
-        mainClass = "org.firstinspires.ftc.teamcode.auto.utils.ExportAutoPath"
+        mainClass = "org.firstinspires.ftc.teamcode.auto.vis.ExportAutoPath"
         classpath = files(
                 tasks.named("compileDebugJavaWithJavac").get().destinationDirectory
         ) + debugRuntimeJars

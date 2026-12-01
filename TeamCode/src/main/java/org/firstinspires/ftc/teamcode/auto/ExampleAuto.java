@@ -2,12 +2,12 @@ package org.firstinspires.ftc.teamcode.auto;
 
 import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
-import org.firstinspires.ftc.teamcode.auto.utils.AutoBuilder;
 import org.firstinspires.ftc.teamcode.auto.utils.AutoOpMode;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
@@ -26,6 +26,7 @@ public final class ExampleAuto extends AutoOpMode {
 
         return new AutoBuilder(follower)
                 .startAt(start)
+                .then(waitMs(5000)) // NOTE: waitMs will ALWAYS wait 500ms in the visualizer unless you override with the 2nd parameter (e.g. 200ms here).
                 .goToCenter(gtcConfig);
     }
 }

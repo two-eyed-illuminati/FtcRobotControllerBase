@@ -6,7 +6,8 @@ import com.pedropathing.ivy.Scheduler;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.RobotLog;
 
-import org.firstinspires.ftc.teamcode.auto.utils.trace.FollowerTrace;
+import org.firstinspires.ftc.teamcode.auto.AutoBuilder;
+import org.firstinspires.ftc.teamcode.auto.vis.trace.FollowerTrace;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
 import java.util.function.Function;

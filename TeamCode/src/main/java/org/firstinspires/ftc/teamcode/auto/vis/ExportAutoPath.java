@@ -1,10 +1,11 @@
-package org.firstinspires.ftc.teamcode.auto.utils;
+package org.firstinspires.ftc.teamcode.auto.vis;
 
 import com.pedropathing.follower.Follower;
 
-import org.firstinspires.ftc.teamcode.auto.utils.sim.PathSimulator;
-import org.firstinspires.ftc.teamcode.auto.utils.sim.SimResult;
-import org.firstinspires.ftc.teamcode.auto.utils.sim.SimRobot;
+import org.firstinspires.ftc.teamcode.auto.AutoBuilder;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.SimResult;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
 import java.io.File;
@@ -61,10 +62,13 @@ public final class ExportAutoPath {
         try {
             SimRobot robot = SimRobot.create(Constants.foresightConfig);
             long started = System.nanoTime();
-            SimResult result = new PathSimulator(robot).simulate(auto.startPose, auto.paths);
-            System.out.printf("Simulated %d paths: %.2f s, %d samples, max %.1f in/s, end speed %.2f in/s,"
+            SimResult result = new PathSimulator(robot)
+                    .simulate(auto.startPose, auto.plan.paths, auto.plan.pauses, auto.plan.pendingPause);
+            double pausedSeconds = auto.plan.pendingPause;
+            for (double pause : auto.plan.pauses) pausedSeconds += pause;
+            System.out.printf("Simulated %d paths: %.2f s (%.2f s paused), %d samples, max %.1f in/s, end speed %.2f in/s,"
                             + " end error %.2f in / %.2f deg, %d warnings, in %d ms%n",
-                    auto.paths.size(), result.duration(), result.sampleCount(), result.maxSpeed(),
+                    auto.plan.paths.size(), result.duration(), pausedSeconds, result.sampleCount(), result.maxSpeed(),
                     result.endSpeed(), result.endPositionError(),
                     Math.toDegrees(result.endHeadingError()), result.warnings().size(),
                     (System.nanoTime() - started) / 1_000_000);

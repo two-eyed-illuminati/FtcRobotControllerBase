@@ -7,6 +7,14 @@
       "initialization_options": {
         "settings": {
           "java": {
+            "completion": {
+              "favoriteStaticMembers": [
+                "com.pedropathing.ivy.commands.Commands.*",
+                "com.pedropathing.ivy.groups.Groups.*",
+                "com.pedropathing.ivy.pedro.PedroCommands.*",
+                "com.pedropathing.api.Paths.*"
+              ]
+            },
             "import": {
               "gradle": { "enabled": false },
               "exclusions": [

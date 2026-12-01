@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto.utils;
+package org.firstinspires.ftc.teamcode.auto.vis;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Vector2D;
@@ -16,6 +16,8 @@ public final class PpExporter {
     private static final double ANGLE_TOLERANCE = Math.toRadians(0.01);
 
     private final List<String> paths = new ArrayList<>();
+    private final List<String> sequence = new ArrayList<>();
+    private int waits;
     private Pose startPose;
 
     public void startAt(Pose pose) {
@@ -25,7 +27,14 @@ public final class PpExporter {
     public void add(Path path) {
         for (PathSegment segment : path.getSegments()) {
             paths.add(pathJson(segment, paths.size() + 1));
+            sequence.add("{\"kind\":\"path\",\"lineId\":\"path-" + paths.size() + "\"}");
         }
+    }
+
+    public void addWait(double seconds) {
+        waits++;
+        sequence.add("{\"kind\":\"wait\",\"id\":\"wait-" + waits + "\",\"name\":\"Wait\",\"durationMs\":"
+                + Math.round(seconds * 1000) + "}");
     }
 
     public String build() {
@@ -42,12 +51,7 @@ public final class PpExporter {
         json.append("\n  ],\n");
         json.append("  \"shapes\": [],\n");
         json.append("  \"sequence\": [");
-        for (int i = 0; i < paths.size(); i++) {
-            if (i > 0) json.append(',');
-            json.append("\n    {\"kind\":\"path\",\"lineId\":\"path-")
-                    .append(i + 1)
-                    .append("\"}");
-        }
+        appendItems(json, sequence, "    ");
         json.append("\n  ]\n");
         json.append('}');
         return json.toString();

@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto.utils.trace;
+package org.firstinspires.ftc.teamcode.auto.vis.trace;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;

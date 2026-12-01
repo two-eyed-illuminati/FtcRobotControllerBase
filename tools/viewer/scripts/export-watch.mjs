@@ -43,7 +43,7 @@ const autoDir = resolve(
   repoRoot,
   "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto",
 );
-const mainClass = "org.firstinspires.ftc.teamcode.auto.utils.ExportAutoPath";
+const mainClass = "org.firstinspires.ftc.teamcode.auto.vis.ExportAutoPath";
 const sourceRoots = ["TeamCode/src", "FtcRobotController/src"].map((p) =>
   resolve(repoRoot, p),
 );

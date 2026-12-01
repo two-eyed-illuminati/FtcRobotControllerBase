@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.auto.utils.sim;
+package org.firstinspires.ftc.teamcode.auto.vis.sim;
 
 /**
  * One body axis of the simulated drivetrain.
