@@ -38,6 +38,7 @@ public class TuneMechanismOpMode extends TeleOpMode {
       resultSaved = true;
     }
     for (Map.Entry<String, Object> line : report.entrySet()) Robot.telemetry.addData(line.getKey(), line.getValue());
+    if (resultSaved) Robot.telemetry.addData("result", "go to http://192.168.43.1:8080" + TuneServer.PATH + " for the line to paste");
   }
 
   //The SDK reuses this instance, so the next run must start from Preflight

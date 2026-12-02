@@ -18,7 +18,7 @@ import fi.iki.elonen.NanoHTTPD;
 //Serves the latest tuning result of every mechanism at http://<robot controller>:8080/mech-tune
 //and keeps it in a file, so it survives a restart of the robot controller
 public final class TuneServer {
-  private static final String PATH = "/mech-tune";
+  public static final String PATH = "/mech-tune";
   private static final File FILE = new File("/sdcard/FIRST/mech-tune.json");
 
   private static JSONObject results = new JSONObject();
