@@ -11,7 +11,6 @@ import org.firstinspires.ftc.teamcode.utils.mechanism.MotorMechanism;
 import org.firstinspires.ftc.teamcode.utils.tuning.TuneKind;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 
 //Adds a "Tune <field>" OpMode for every motor mechanism declared as a public static field of Robot
 public final class TuningRegistrar {
@@ -21,9 +20,9 @@ public final class TuningRegistrar {
   @OpModeRegistrar
   public static void register(OpModeManager manager) {
     int count = 0;
-    for (Field field : Robot.class.getFields()) {
+    for (Field field : MechanismFields.of(Robot.class)) {
       TuneKind kind = kindOf(field.getType());
-      if (kind == null || !Modifier.isStatic(field.getModifiers())) continue;
+      if (kind == null) continue;
       OpModeMeta meta = new OpModeMeta.Builder()
           .setName("Tune " + field.getName())
           .setGroup("Tuning")
