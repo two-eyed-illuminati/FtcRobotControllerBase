@@ -26,7 +26,7 @@ public final class ExampleAuto extends AutoOpMode {
 
         return new AutoBuilder(follower)
                 .startAt(start)
-                .then(waitMs(5000)) // NOTE: waitMs will ALWAYS wait 500ms in the visualizer unless you override with the 2nd parameter (e.g. 200ms here).
+                .then(waitMs(5000)) // NOTE: the visualizer reads the duration of waitMs by itself; for any other command that waits, pass the seconds as the 2nd parameter.
                 .goToCenter(gtcConfig);
     }
 }

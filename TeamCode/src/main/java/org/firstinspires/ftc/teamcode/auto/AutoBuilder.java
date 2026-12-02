@@ -65,12 +65,16 @@ public class AutoBuilder {
   }
 
   public AutoBuilder then(Command command) {
-    return then(command, AutoPlan.ASSUMED_COMMAND_SECONDS);
+    commands.add(command);
+    return advance(plan.add(command));
   }
 
   public AutoBuilder then(Command command, double simSeconds) {
     commands.add(command);
-    Pose end = plan.add(command, simSeconds);
+    return advance(plan.add(command, simSeconds));
+  }
+
+  private AutoBuilder advance(Pose end) {
     if (end != null) currentPose = end;
     return this;
   }

@@ -19,6 +19,7 @@ public final class AutoPlan {
   public double pendingPause;
 
   private final CommandPaths commandPaths = new CommandPaths();
+  private final CommandDurations durations = new CommandDurations();
   private int commandCount;
 
   public void startAt(Pose pose) {
@@ -30,12 +31,23 @@ public final class AutoPlan {
     return command;
   }
 
+  /** Like {@link #add(Command, double)}, with the wait read from the command. */
+  public Pose add(Command command) {
+    return add(command, null);
+  }
+
   /** Records a command in the order the robot runs it. Returns the end pose of its last path, or null when it holds no path. */
   public Pose add(Command command, double waitSeconds) {
+    return add(command, (Double) waitSeconds);
+  }
+
+  private Pose add(Command command, Double waitOverride) {
     commandCount++;
     List<Path> inside = commandPaths.pathsIn(command);
     if (inside.isEmpty()) {
-      System.out.printf("AutoPlan: command %d holds no path, simulated as a %.2f s wait%n", commandCount, waitSeconds);
+      double waitSeconds = waitOverride != null ? waitOverride : durations.secondsOf(command);
+      System.out.printf("AutoPlan: command %d holds no path, simulated as a %.2f s wait (%s)%n",
+          commandCount, waitSeconds, waitOverride != null ? "given" : "read from the command");
       pp.addWait(waitSeconds);
       pendingPause += waitSeconds;
       return null;
