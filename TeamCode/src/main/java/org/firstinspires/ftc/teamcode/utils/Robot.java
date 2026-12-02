@@ -28,6 +28,7 @@ public class Robot extends RobotBase{
       //ex: shooter = hardwareMap.get(DcMotorEx.class, "shooter");
     }
     //ex: shooter.setDirection(DcMotorSimple.Direction.REVERSE);
+    //Direction, Run Mode, etc. are reset by the FTC SDK every OpMode, so you must set it again even if the robot was initialized
   }
 
   @Override

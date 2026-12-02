@@ -28,7 +28,8 @@ public class AutoBuilder {
   public AutoBuilder goToCenter() {
     GoToCenter config = new GoToCenter();
     Pose facing180 = CENTER.withHeading(Math.PI);
-    if (angleDistance(currentPose.heading(), Robot.toField(facing180).heading())
+    //using .toField is !!VERY IMPORTANT!! It makes sure that it works on both blue and red alliance.
+    if (angleDistance(currentPose.heading(), Robot.toField(facing180).heading()) 
         < angleDistance(currentPose.heading(), Robot.toField(CENTER).heading())) {
       config.endPose = facing180;
     }
