@@ -20,6 +20,7 @@ public class TuneMechanismOpMode extends TeleOpMode {
   private final String fieldName;
   private final TuneKind kind;
   private TuneRunner runner;
+  private boolean resultSaved;
 
   public TuneMechanismOpMode(String fieldName, TuneKind kind) {
     this.fieldName = fieldName;
@@ -32,6 +33,10 @@ public class TuneMechanismOpMode extends TeleOpMode {
     runner.step();
     Map<String, Object> report = new LinkedHashMap<>();
     runner.report(report);
+    if (runner.holding() && !resultSaved) {
+      TuneServer.save(fieldName, runner.result());
+      resultSaved = true;
+    }
     for (Map.Entry<String, Object> line : report.entrySet()) Robot.telemetry.addData(line.getKey(), line.getValue());
   }
 
@@ -40,6 +45,7 @@ public class TuneMechanismOpMode extends TeleOpMode {
   protected void onStop() {
     if (runner != null) runner.stop("OpMode stopped");
     runner = null;
+    resultSaved = false;
   }
 
   private TuneRunner createRunner() {
