@@ -37,6 +37,7 @@ public final class TuneServer {
   }
 
   public static synchronized void save(String field, TuneResult result) {
+    load();
     try {
       results.put(field, new JSONObject()
           .put("line", result.snippet())
@@ -50,6 +51,7 @@ public final class TuneServer {
   }
 
   private static synchronized String json() {
+    load();
     return results.toString();
   }
 

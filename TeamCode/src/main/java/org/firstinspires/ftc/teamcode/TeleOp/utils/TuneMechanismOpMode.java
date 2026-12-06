@@ -84,8 +84,7 @@ public class TuneMechanismOpMode extends TeleOpMode {
         motor.setVolts(volts);
       }
     };
-    TuneContext ctx = new TuneContext(io, kind, fieldName, mechanism.maxVolts, mechanism.topFraction,
-        mechanism.minPos, mechanism.maxPos, motor.unitsPerTick(), RobotLog::i);
+    TuneContext ctx = new TuneContext(io, kind, fieldName, mechanism.minPos, mechanism.maxPos, motor.unitsPerTick(), RobotLog::i);
     return new TuneRunner(ctx);
   }
 }

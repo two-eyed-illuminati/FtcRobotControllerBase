@@ -2,7 +2,7 @@ package org.firstinspires.ftc.teamcode.utils.tuning;
 
 import org.firstinspires.ftc.teamcode.utils.Controller;
 
-//Hold the last verify target with the tuned gains so you can push on the mechanism. Never finishes.
+//Hold the relay center with the tuned gains so you can push on the mechanism. Never finishes.
 public class Hold implements Stage {
   private TuneContext ctx;
   private Controller controller;

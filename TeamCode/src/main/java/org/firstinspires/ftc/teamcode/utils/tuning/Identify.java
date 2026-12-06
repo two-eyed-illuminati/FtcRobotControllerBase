@@ -43,7 +43,7 @@ public class Identify implements Stage {
       TuneMath.StepFit fit = TuneMath.stepFit(samples);
       ctx.result.tau = fit.tau;
       ctx.result.td = fit.delay + ctx.result.loopMean / 2;
-      hold = TuneConfig.holdTaus * Math.max(0.02, Math.min(2, fit.tau));
+      hold = Math.min(TuneConfig.maxHoldSeconds, TuneConfig.holdTaus * Math.max(0.02, fit.tau));
       ctx.log("identify: plateau after %.2fs, tau=%.3gs delay=%.3gs, later levels hold %.2fs", elapsed, fit.tau, fit.delay, hold);
       return nextLevel(now);
     }

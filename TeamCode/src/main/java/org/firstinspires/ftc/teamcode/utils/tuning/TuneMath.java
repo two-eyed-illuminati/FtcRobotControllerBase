@@ -158,32 +158,4 @@ public final class TuneMath {
     double a = relay.gRe, b = relay.gIm, den = a * a + b * b;
     return new double[]{(lRe * a + lIm * b) / den, (lIm * a - lRe * b) / den / relay.w};
   }
-
-  //Step-response score, on a 5-sample moving average so sensor noise does not count as overshoot
-  public static class Score {
-    public double overshoot;
-    public double settle;
-    public double saturation;
-    public boolean finalInBand;
-  }
-
-  public static Score score(Samples s, double target, double band, double maxVolts) {
-    Score score = new Score();
-    if (s.size == 0) return score;
-    double side = Math.signum(target - s.y[0]);
-    if (side == 0) side = 1;
-    int saturated = 0;
-    double lastOutside = s.t[0], smooth = s.y[0];
-    for (int i = 0; i < s.size; i++) {
-      smooth = mean(s.y, Math.max(0, i - 4), i + 1);
-      double error = target - smooth;
-      score.overshoot = Math.max(score.overshoot, -side * error);
-      if (Math.abs(error) > band) lastOutside = s.t[i];
-      if (Math.abs(s.u[i]) >= 0.999 * maxVolts) saturated++;
-    }
-    score.settle = lastOutside - s.t[0];
-    score.saturation = (double) saturated / s.size;
-    score.finalInBand = Math.abs(target - smooth) <= band;
-    return score;
-  }
 }

@@ -47,7 +47,7 @@ public class Preflight implements Stage {
     }
     if (ctx.kind == TuneKind.POSITION) {
       double here = ctx.io.position();
-      double needed = Math.max(TuneConfig.relayRoom, TuneConfig.verifyStep) + TuneConfig.limitMargin;
+      double needed = ctx.relayRoom() + ctx.limitMargin();
       if (here - ctx.minPos < needed || ctx.maxPos - here < needed) {
         throw new TuneAbort(String.format("position %.1f needs %.1f room to both limits [%.1f, %.1f]; move it to the middle",
             here, needed, ctx.minPos, ctx.maxPos));

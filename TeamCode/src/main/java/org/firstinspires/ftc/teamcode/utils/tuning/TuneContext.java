@@ -18,13 +18,13 @@ public class TuneContext {
   public final Map<String, String> status = new LinkedHashMap<>();
   private final Consumer<String> logSink;
 
-  public TuneContext(TuneIO io, TuneKind kind, String name, double maxVolts, double topFraction,
+  public TuneContext(TuneIO io, TuneKind kind, String name,
                      double minPos, double maxPos, double unitsPerTick, Consumer<String> logSink) {
     this.io = io;
     this.kind = kind;
     this.name = name;
-    this.maxVolts = maxVolts;
-    this.topFraction = topFraction;
+    maxVolts = TuneConfig.maxVolts;
+    topFraction = TuneConfig.topFraction;
     this.minPos = minPos;
     this.maxPos = maxPos;
     this.unitsPerTick = unitsPerTick;
@@ -37,6 +37,16 @@ public class TuneContext {
 
   public double measured() {
     return kind == TuneKind.POSITION ? io.position() : io.velocity();
+  }
+
+  //Largest relay swing allowed for a position mechanism, as a share of its travel
+  public double relayRoom() {
+    return TuneConfig.relayRoomFraction * (maxPos - minPos);
+  }
+
+  //Closest the mechanism may get to its position limits while tuning
+  public double limitMargin() {
+    return TuneConfig.limitMarginRoomFraction * relayRoom();
   }
 
   public double motionSpeed() {

@@ -30,10 +30,6 @@ public class TuneResult {
   public double kD;
   public double r;
   public double phaseMarginDeg;
-  public int backoffs;
-  public boolean verified;
-  public double verifyOvershoot;
-  public double verifySettle;
   public double holdTarget;
 
   public String snippet() {
@@ -43,8 +39,8 @@ public class TuneResult {
   public String summary() {
     return String.format(Locale.US,
         "kS=%.3g kV=%.3g kA=%.3g tau=%.3gs Td=%.3gs R2=%.4f | relay Pu=%.3gs Ku=%.3g amp=%.3g cycles=%d"
-            + " | kP=%.4g kD=%.4g r=%.2f pm=%.0f backoffs=%d verified=%b overshoot=%.3g settle=%.3gs",
+            + " | kP=%.4g kD=%.4g r=%.2f pm=%.0f",
         kS, kV, kA, tau, td, fitR2, pu, ku, relayAmplitude, relayCycles,
-        kP, kD, r, phaseMarginDeg, backoffs, verified, verifyOvershoot, verifySettle);
+        kP, kD, r, phaseMarginDeg);
   }
 }

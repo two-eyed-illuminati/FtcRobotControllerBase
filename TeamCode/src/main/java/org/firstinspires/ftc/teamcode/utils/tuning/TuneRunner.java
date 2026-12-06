@@ -32,7 +32,7 @@ public class TuneRunner {
     if (abortReason != null) return;
     try {
       if (index < 0) begin();
-      guard.check(current() instanceof Hold, volts);
+      guard.check(volts);
       boolean finished = current().step();
       volts = guard.limit(current().volts());
       ctx.io.setVolts(volts);
