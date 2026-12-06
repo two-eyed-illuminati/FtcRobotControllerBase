@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.utils;
 
 import com.acmerobotics.dashboard.FtcDashboard;
-import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Scheduler;
@@ -11,8 +10,13 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.external.navigation.VoltageUnit;
+import org.firstinspires.ftc.teamcode.utils.log.GamepadLog;
+import org.firstinspires.ftc.teamcode.utils.log.RecordingTelemetry;
+import org.firstinspires.ftc.teamcode.utils.log.RunLog;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
 import java.util.ArrayList;
@@ -22,13 +26,19 @@ import java.util.List;
 //A game subclass (Robot) registers itself and overrides the protected hooks below.
 public class RobotBase{
   public static Follower follower;
-  public static MultipleTelemetry telemetry;
+  public static RecordingTelemetry telemetry;
   private static List<LynxModule> hubs = new ArrayList<>();
   private static List<VoltageSensor> voltageSensors = new ArrayList<>();
   private static final ElapsedTime batteryAge = new ElapsedTime();
   private static double battery = 12;
   private static HardwareMap hardwareMap;
   private static Telemetry dsTelemetry;
+  private static String opModeName;
+  private static RunLog runLog;
+  private static final double VOLTAGE_REFRESH_SECONDS = 1.0;
+  private static long lastLoopNanos;
+  private static long lastVoltageNanos;
+  private static double batteryVolts;
   private static RobotBase game = new RobotBase();
 
   public enum Alliance{
@@ -42,19 +52,30 @@ public class RobotBase{
     game = gameRobot;
   }
 
-  public static void init(HardwareMap hardwareMap, Telemetry dsTelemetry){
+  public static void init(HardwareMap hardwareMap, Telemetry dsTelemetry, String opModeName){
     RobotBase.hardwareMap = hardwareMap;
     RobotBase.dsTelemetry = dsTelemetry;
+    RobotBase.opModeName = opModeName;
     Scheduler.reset();
 
-    telemetry = new MultipleTelemetry( //apparently needs to reinit each time opmode inits
+    closeRunLog();
+    runLog = RunLog.open(opModeName);
+
+    telemetry = new RecordingTelemetry( //apparently needs to reinit each time opmode inits
+            runLog,
             dsTelemetry, // Driver Station telemetry
             FtcDashboard.getInstance().getTelemetry() // Dashboard telemetry
     );
 
     follower = Constants.create(hardwareMap);
+    if(follower == null) {
+      RobotLog.ii("RunLog", "no follower; only telemetry is logged");
+    }
 
     hubs = hardwareMap.getAll(LynxModule.class);
+    lastLoopNanos = 0;
+    lastVoltageNanos = 0;
+    RobotLog.ii("Robot", "hubs=%d, voltage refresh=%.1fs", hubs.size(), VOLTAGE_REFRESH_SECONDS);
     for (LynxModule hub : hubs) {
       hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
     }
@@ -73,7 +94,7 @@ public class RobotBase{
   public static void initLoop(Gamepad gamepad){
     if(gamepad.left_bumper && gamepad.right_bumper){
       initialized = false;
-      init(hardwareMap, dsTelemetry);
+      init(hardwareMap, dsTelemetry, opModeName);
     }
 
     boolean bluePressed = gamepad.xWasPressed();
@@ -103,12 +124,46 @@ public class RobotBase{
     telemetry.update();
   }
 
-  public static void loop(){
+  public static void loop(Gamepad gamepad1, Gamepad gamepad2){
     initialized = true;
     clearBulkCache();
     if (follower != null) {
       follower.update();
       pose = follower.pose();
+      runLog.sample(follower);
+    }
+    addLoopTelemetry();
+    GamepadLog.record(telemetry, "gamepad1", gamepad1);
+    GamepadLog.record(telemetry, "gamepad2", gamepad2);
+  }
+
+  private static void addLoopTelemetry(){
+    telemetry.addData("Pose", pose);
+    long now = System.nanoTime();
+    if(lastLoopNanos != 0){
+      telemetry.addData("Loop time (ms)", "%.1f", (now - lastLoopNanos) / 1e6);
+    }
+    lastLoopNanos = now;
+
+    if(lastVoltageNanos == 0 || (now - lastVoltageNanos) / 1e9 >= VOLTAGE_REFRESH_SECONDS){
+      batteryVolts = readBatteryVolts();
+      lastVoltageNanos = now;
+    }
+    telemetry.addData("Battery (V)", "%.2f", batteryVolts);
+  }
+
+  private static double readBatteryVolts(){
+    double lowest = Double.POSITIVE_INFINITY;
+    for (LynxModule hub : hubs) {
+      lowest = Math.min(lowest, hub.getInputVoltage(VoltageUnit.VOLTS));
+    }
+    return lowest;
+  }
+
+  public static void closeRunLog(){
+    if(runLog != null) {
+      runLog.close();
+      runLog = null;
     }
   }
 
