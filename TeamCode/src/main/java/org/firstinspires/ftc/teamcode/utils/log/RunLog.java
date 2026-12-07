@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.utils.log;
 
 import com.pedropathing.follower.Follower;
+import com.pedropathing.follower.FollowerLog;
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
 import com.pedropathing.paths.Path;
@@ -29,7 +30,9 @@ public final class RunLog {
   private static final double FLUSH_SECONDS = 0.5;
   private static final int MAX_LOGS = 50;
   private static final String[] COLUMNS = {
-      "t", "x", "y", "heading", "vx", "vy", "omega", "closestT", "mode", "pathIndex", "group"};
+      "t", "x", "y", "heading", "vx", "vy", "omega", "closestT", "mode", "pathIndex", "group",
+      "forward", "strafe", "turn", "powerScale",
+      "headingError", "headingFeedforward", "headingPower", "projectedClosestT", "debugMs"};
 
   private final String name;
   private final File file;
@@ -38,6 +41,7 @@ public final class RunLog {
   private Path lastPath;
   private int group = -1;
   private int rows;
+  private double maxDebugMs;
   private int telemetryLines;
   private double lastFlushSeconds;
 
@@ -72,11 +76,19 @@ public final class RunLog {
     Velocity velocity = follower.velocity();
     boolean following = follower.following();
     double t = seconds();
+    long debugStart = System.nanoTime();
+    FollowerLog debug = follower.debug();
+    double debugMs = (System.nanoTime() - debugStart) / 1e6;
+    maxDebugMs = Math.max(maxDebugMs, debugMs);
     double[] row = {
         t, pose.x(), pose.y(), pose.heading(),
         velocity.vx, velocity.vy, velocity.omega,
         following ? follower.parametricCompletion() : 1.0,
-        follower.mode().ordinal(), following ? follower.pathIndex() : -1, group};
+        follower.mode().ordinal(), following ? follower.pathIndex() : -1, group,
+        value(debug.drivetrain, "forward"), value(debug.drivetrain, "strafe"),
+        value(debug.drivetrain, "turn"), value(debug.drivetrain, "powerScale"),
+        value(debug.algorithm, "headingError"), value(debug.algorithm, "headingFeedforward"),
+        value(debug.algorithm, "headingPower"), value(debug.algorithm, "projectedClosestT"), debugMs};
     StringBuilder line = new StringBuilder("[");
     for (int i = 0; i < row.length; i++) {
       if (i > 0) line.append(',');
@@ -113,8 +125,8 @@ public final class RunLog {
       file.delete();
       return;
     }
-    RobotLog.ii(TAG, "saved %d rows and %d telemetry lines over %.2f s, %d path groups, %d bytes to %s",
-        rows, telemetryLines, seconds(), group + 1, file.length(), file.getPath());
+    RobotLog.ii(TAG, "saved %d rows and %d telemetry lines over %.2f s, %d path groups, max debug %.2f ms, %d bytes to %s",
+        rows, telemetryLines, seconds(), group + 1, maxDebugMs, file.length(), file.getPath());
   }
 
   private String header() {
@@ -161,6 +173,12 @@ public final class RunLog {
       if (logs[i].delete()) pruned++;
     }
     return pruned;
+  }
+
+  /** NaN (written as null) when the follower's debug map has no number under this key. */
+  private static double value(Map<String, Object> map, String key) {
+    Object value = map.get(key);
+    return value instanceof Number ? ((Number) value).doubleValue() : Double.NaN;
   }
 
   private static String number(double value) {
