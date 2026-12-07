@@ -13,10 +13,16 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 public class DualMotor implements DcMotorEx{
     public DcMotorEx motor1;
     public DcMotorEx motor2;
+    private final boolean motor2Reversed;
 
     public DualMotor(DcMotorEx motor1, DcMotorEx motor2){
+        this(motor1, motor2, false);
+    }
+    /** motor2Reversed only takes effect when setDirection() is called, which must happen every OpMode */
+    public DualMotor(DcMotorEx motor1, DcMotorEx motor2, boolean motor2Reversed){
         this.motor1 = motor1;
         this.motor2 = motor2;
+        this.motor2Reversed = motor2Reversed;
     }
     public void setMotorEnable(){
         motor1.setMotorEnable();
@@ -134,7 +140,7 @@ public class DualMotor implements DcMotorEx{
     }
     public void setDirection(Direction direction){
         motor1.setDirection(direction);
-        motor2.setDirection(direction);
+        motor2.setDirection(motor2Reversed ? direction.inverted() : direction);
     }
     public Direction getDirection() {
         return motor1.getDirection();
