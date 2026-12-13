@@ -141,13 +141,15 @@ adb connect 192.168.43.1:5555
 
 Your computer has **no internet** while it is on the robot Wi-Fi.
 
+> **Always run `adb disconnect` before you leave the robot Wi-Fi.** If you leave without it, adb on the robot stops answering. Then `adb connect` shows `offline` until you restart the robot.
+
 ### Commands
 
 | Command | What it does |
 |---|---|
 | `adb connect 192.168.43.1:5555` | Connect over Wi-Fi |
 | `adb devices` | List connected devices |
-| `adb disconnect` | Disconnect all |
+| `adb disconnect` | Disconnect all. **Do this before you leave the robot Wi-Fi** |
 | `adb kill-server` | Reset adb (when it is stuck) |
 | `adb pull /sdcard/FIRST/traces ./traces` | Copy robot run logs to your computer |
 | `adb logcat -s RunLog` | Live log lines from `RunLog` |
@@ -157,7 +159,7 @@ Your computer has **no internet** while it is on the robot Wi-Fi.
 | Message | Fix |
 |---|---|
 | `failed to connect` / `timed out` | Check you are on the robot Wi-Fi. Restart the robot |
-| `device offline` | `adb kill-server`, then connect again |
+| `device offline` | `adb kill-server`, then connect again. Still `offline` after you left Wi-Fi without `adb disconnect`: restart the robot |
 | `unauthorized` | Unplug and plug in the USB cable one time |
 | `more than one device` | `adb disconnect`, or unplug the USB cable |
 
