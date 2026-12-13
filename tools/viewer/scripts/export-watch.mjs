@@ -58,8 +58,13 @@ const gradleNames = new Set([
 const sourceExtensions = [".java", ".kt", ".xml"];
 const debounceMs = 150;
 
+const isWindows = process.platform === "win32";
+const gradlew = isWindows ? "gradlew.bat" : "./gradlew";
+
 const env = { ...process.env };
-env.ANDROID_HOME ||= join(homedir(), "Library/Android/sdk");
+env.ANDROID_HOME ||= isWindows
+  ? join(env.LOCALAPPDATA ?? join(homedir(), "AppData/Local"), "Android/Sdk")
+  : join(homedir(), "Library/Android/sdk");
 const classesDir = join(tmpdir(), `pedro-viewer-classes-${process.pid}`);
 
 const COMMAND_TIMEOUT_MS = 180_000;
@@ -74,12 +79,13 @@ function run(command, args, label) {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: COMMAND_TIMEOUT_MS,
+    shell: isWindows && command === gradlew,
   });
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   const timedOut = result.error?.code === "ETIMEDOUT";
   const output = timedOut
     ? `${label} did not finish within ${COMMAND_TIMEOUT_MS / 1000}s and was stopped.`
-    : `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+    : `${result.error ? `${command}: ${result.error.message}\n` : ""}${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
   log(
     `${label}: ${result.status === 0 ? "ok" : `FAILED (exit ${result.status})`} in ${seconds}s`,
   );
@@ -110,11 +116,14 @@ function reportFailure(ppFile, output) {
 
 function refreshClasspath(ppFile) {
   const result = run(
-    "./gradlew",
-    ["-q", "-I", printCpScript, ":TeamCode:printExportCp"],
+    gradlew,
+    ["-q", "-I", relative(repoRoot, printCpScript), ":TeamCode:printExportCp"],
     "gradle classpath",
   );
-  const line = result.output.split("\n").find((l) => l.startsWith("CP="));
+  const line = result.output
+    .split("\n")
+    .find((l) => l.startsWith("CP="))
+    ?.trim();
   if (!result.ok || !line)
     return reportFailure(
       ppFile,
@@ -129,10 +138,10 @@ function fullGradleExport(name) {
   mkdirSync(dirname(ppFile), { recursive: true });
   const tmpPp = `${ppFile}.tmp`;
   const result = run(
-    "./gradlew",
+    gradlew,
     [
       ":TeamCode:exportAutoPath",
-      `-PppOutput=${tmpPp}`,
+      `-PppOutput=${relative(repoRoot, tmpPp)}`,
       `-PppClass=${name}`,
       "-q",
     ],
