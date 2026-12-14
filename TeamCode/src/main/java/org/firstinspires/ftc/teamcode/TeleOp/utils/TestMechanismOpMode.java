@@ -37,7 +37,7 @@ public class TestMechanismOpMode extends TeleOpMode {
     changeMultiplier();
     double stick = -gamepad1.right_stick_y;
     double rate = Math.abs(stick) < STICK_DEADZONE ? 0 : stick * mechanism.maxVel * multiplier;
-    target = continuous ? rate : Clamp.clamp(target + rate * dt, mechanism.minPos, mechanism.maxPos);
+    target = Clamp.clamp(target + rate * dt, mechanism.minPos, mechanism.maxPos);
     mechanism.setPos(target);
 
     Robot.telemetry.addData("mechanism", fieldName);
