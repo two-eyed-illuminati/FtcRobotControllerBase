@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus, RefreshCw, X } from "@lucide/svelte";
+  import { Download, Plus, RefreshCw, X } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { flattenToAtomicSegments } from "../utils/pathTraversal";
   import { AVAILABLE_FIELD_MAPS } from "../config/defaults";
@@ -163,7 +163,7 @@
           <label
             class={[
               cardClass,
-              "flex cursor-pointer items-center gap-2.5 py-1.5 pr-3 pl-2.5",
+              "group flex cursor-pointer items-center gap-2.5 py-1.5 pr-1.5 pl-2.5",
               !run?.visible && "opacity-70 hover:opacity-100",
             ]}
           >
@@ -188,6 +188,18 @@
                 >{savedLabel(log.savedAt)} · {sizeLabel(log.bytes)}</span
               >
             </span>
+            <IconButton
+              label="Download log"
+              size="sm"
+              class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              disabled={feed.fetchingRun !== null}
+              onclick={(event) => {
+                event.preventDefault();
+                void feed.downloadRobotLog(log.name);
+              }}
+            >
+              <Download />
+            </IconButton>
           </label>
         {/each}
         {#if feed.logsError}

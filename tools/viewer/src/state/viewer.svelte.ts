@@ -247,7 +247,7 @@ export class PathFeed {
     }
   }
 
-  async fetchRun(name: string) {
+  private async pullRobotLog(name: string) {
     this.fetchingRun = name;
     try {
       const response = await fetch(
@@ -256,16 +256,35 @@ export class PathFeed {
       const message: TraceFetchMessage = await response.json();
       if (!message.ok) {
         this.logsError = message.error;
-        console.error(`[viewer] fetch run ${name} failed: ${message.error}`);
-        return;
+        console.error(`[viewer] pull ${name} failed: ${message.error}`);
+        return null;
       }
-      this.addRun(name, message.text, name);
+      return message.text;
     } catch (error) {
       this.logsError = `Could not reach the viewer server: ${(error as Error).message}`;
       console.error(`[viewer] ${this.logsError}`);
+      return null;
     } finally {
       this.fetchingRun = null;
     }
+  }
+
+  async fetchRun(name: string) {
+    const text = await this.pullRobotLog(name);
+    if (text !== null) this.addRun(name, text, name);
+  }
+
+  async downloadRobotLog(name: string) {
+    const text = await this.pullRobotLog(name);
+    if (text === null) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([text], { type: "application/x-ndjson" }),
+    );
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    console.info(`[viewer] downloaded ${name}, ${text.length} bytes`);
   }
 
   removeRun(id: number) {
