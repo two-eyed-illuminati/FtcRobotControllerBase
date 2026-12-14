@@ -30,9 +30,7 @@ public final class RunLog {
   private static final double FLUSH_SECONDS = 0.5;
   private static final int MAX_LOGS = 50;
   private static final String[] COLUMNS = {
-      "t", "x", "y", "heading", "vx", "vy", "omega", "closestT", "mode", "pathIndex", "group",
-      "forward", "strafe", "turn", "powerScale",
-      "headingError", "headingFeedforward", "headingPower", "projectedClosestT", "debugMs"};
+      "t", "x", "y", "heading", "vx", "vy", "omega", "closestT", "mode", "pathIndex", "group", "debugMs"};
 
   private final String name;
   private final File file;
@@ -42,7 +40,13 @@ public final class RunLog {
   private int group = -1;
   private int rows;
   private double maxDebugMs;
+  private final PedroDebugLog pedro = new PedroDebugLog();
+  private long pedroNanos;
+  private long pedroChanges;
   private int telemetryLines;
+  private MechanismLog mechanisms;
+  private int mechanismSamples;
+  private long mechanismNanos;
   private double lastFlushSeconds;
 
   public static RunLog open(String name) {
@@ -58,7 +62,7 @@ public final class RunLog {
     try {
       out = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8));
       append(header(), 0);
-      RobotLog.ii(TAG, "recording %s to %s (flush %.1f s, keeping %d logs, pruned %d, columns %s)",
+      RobotLog.ii(TAG, "recording %s to %s (Pedro debug changes enabled, flush %.1f s, keeping %d logs, pruned %d, columns %s)",
           name, file.getPath(), FLUSH_SECONDS, MAX_LOGS, pruned, Arrays.toString(COLUMNS));
     } catch (IOException e) {
       RobotLog.ee(TAG, e, "could not open %s; this run is not logged", file.getPath());
@@ -84,11 +88,7 @@ public final class RunLog {
         t, pose.x(), pose.y(), pose.heading(),
         velocity.vx, velocity.vy, velocity.omega,
         following ? follower.parametricCompletion() : 1.0,
-        follower.mode().ordinal(), following ? follower.pathIndex() : -1, group,
-        value(debug.drivetrain, "forward"), value(debug.drivetrain, "strafe"),
-        value(debug.drivetrain, "turn"), value(debug.drivetrain, "powerScale"),
-        value(debug.algorithm, "headingError"), value(debug.algorithm, "headingFeedforward"),
-        value(debug.algorithm, "headingPower"), value(debug.algorithm, "projectedClosestT"), debugMs};
+        follower.mode().ordinal(), following ? follower.pathIndex() : -1, group, debugMs};
     StringBuilder line = new StringBuilder("[");
     for (int i = 0; i < row.length; i++) {
       if (i > 0) line.append(',');
@@ -96,11 +96,34 @@ public final class RunLog {
     }
     append(line.append(']').toString(), t);
     rows++;
+    long start = System.nanoTime();
+    Map<String, String> changes = pedro.changes(debug);
+    if (!changes.isEmpty()) telemetry(changes, t);
+    pedroChanges += changes.size();
+    pedroNanos += System.nanoTime() - start;
+  }
+
+  public void bindMechanisms(Class<?> robot) {
+    if (out == null) return;
+    mechanisms = new MechanismLog(robot, message -> RobotLog.ww(TAG, "%s", message));
+    RobotLog.ii(TAG, "mechanisms after scheduler, every loop: %s", mechanisms.configuration);
+    if (!mechanisms.configuration.isEmpty()) telemetry(mechanisms.configuration);
+  }
+
+  public void sampleMechanisms() {
+    if (out == null || mechanisms == null || mechanisms.configuration.isEmpty()) return;
+    long start = System.nanoTime();
+    telemetry(mechanisms.sample(), (start - startNanos) / 1e9);
+    mechanismNanos += System.nanoTime() - start;
+    mechanismSamples++;
   }
 
   public void telemetry(Map<String, String> changed) {
+    telemetry(changed, seconds());
+  }
+
+  private void telemetry(Map<String, String> changed, double t) {
     if (out == null) return;
-    double t = seconds();
     StringBuilder line = new StringBuilder("{\"t\":").append(number(t)).append(",\"tel\":{");
     boolean first = true;
     for (Map.Entry<String, String> entry : changed.entrySet()) {
@@ -114,6 +137,14 @@ public final class RunLog {
 
   public void close() {
     if (out == null) return;
+    if (rows > 0) {
+      RobotLog.ii(TAG, "%d Pedro debug changes, %.3f ms average per sample including write",
+          pedroChanges, pedroNanos / 1e6 / rows);
+    }
+    if (mechanismSamples > 0) {
+      RobotLog.ii(TAG, "%d mechanism snapshots, %d read failures, %.3f ms average including write",
+          mechanismSamples, mechanisms.failures, mechanismNanos / 1e6 / mechanismSamples);
+    }
     try {
       out.close();
     } catch (IOException e) {
@@ -173,12 +204,6 @@ public final class RunLog {
       if (logs[i].delete()) pruned++;
     }
     return pruned;
-  }
-
-  /** NaN (written as null) when the follower's debug map has no number under this key. */
-  private static double value(Map<String, Object> map, String key) {
-    Object value = map.get(key);
-    return value instanceof Number ? ((Number) value).doubleValue() : Double.NaN;
   }
 
   private static String number(double value) {

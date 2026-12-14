@@ -20,8 +20,7 @@ public abstract class TeleOpMode extends OpMode {
   public final void loop() {
     Robot.loop(gamepad1, gamepad2);
     onLoop();
-    Robot.telemetry.update();
-    Scheduler.execute();
+    Robot.finishLoop();
   }
 
   @Override

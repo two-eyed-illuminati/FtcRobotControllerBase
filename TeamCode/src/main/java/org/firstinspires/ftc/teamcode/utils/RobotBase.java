@@ -87,6 +87,7 @@ public class RobotBase{
     readBattery();
 
     game.onInit(hardwareMap);
+    runLog.bindMechanisms(game.getClass());
 
     if(initialized) {
       if(follower != null) {
@@ -139,6 +140,12 @@ public class RobotBase{
     addLoopTelemetry();
     GamepadLog.record(telemetry, "gamepad1", gamepad1);
     GamepadLog.record(telemetry, "gamepad2", gamepad2);
+  }
+
+  public static void finishLoop() {
+    telemetry.update();
+    Scheduler.execute();
+    if (runLog != null) runLog.sampleMechanisms();
   }
 
   private static void addLoopTelemetry(){

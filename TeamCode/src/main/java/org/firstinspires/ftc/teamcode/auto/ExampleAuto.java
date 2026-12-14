@@ -22,11 +22,12 @@ public final class ExampleAuto extends AutoOpMode {
 
         // Example of a "Tweak" - meant to be used for last-minute emergency tweaks to auto
         AutoBuilder.GoToCenter gtcConfig = new AutoBuilder.GoToCenter();
-        gtcConfig.endPose = new Pose(70.75, 70.75, Math.PI/2);
+        gtcConfig.endPose = new Pose(9.75, 70.75, Math.PI/2);
 
         return new AutoBuilder(follower)
                 .startAt(start)
                 .then(waitMs(5000))
-                .goToCenter(gtcConfig);
+                .goToCenter(gtcConfig)
+                .optimizedPath(start);
     }
 }
