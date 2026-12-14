@@ -113,6 +113,14 @@ through(currentPose, middle, end);           // curve that touches each pose
 path(line(a, b), line(b, c));                // one path, more segments
 ```
 
+### Optimize a path at build time
+
+Call `.optimizedPath(bluePose)` after `.startAt(...)`. To avoid extra obstacles on one move, use `.optimizedPath(bluePose, blueObstacles)`. Supply both arguments in blue coordinates. The builder converts them for the selected alliance.
+
+Set the robot dimensions and clearance in [WeaverConfig.java](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/utils/WeaverConfig.java). Add fixed obstacles in absolute field coordinates. The default field has no obstacles.
+
+The debug build runs `./gradlew :TeamCode:optimizeAutoPaths` for both alliances. Sloth deployment also copies the path table. If the robot cannot find a matching entry, it logs a miss and uses the default Weaver route. Check the route in the viewer before running it.
+
 ### Heading on a path
 
 ```java

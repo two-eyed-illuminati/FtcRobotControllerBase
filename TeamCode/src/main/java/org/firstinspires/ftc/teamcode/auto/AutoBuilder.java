@@ -9,7 +9,9 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.skeletonarmy.marrow.zones.Zone;
 
+import org.firstinspires.ftc.teamcode.auto.utils.OptimizedPaths;
 import org.firstinspires.ftc.teamcode.auto.vis.AutoPlan;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
@@ -68,6 +70,17 @@ public class AutoBuilder {
   public AutoBuilder then(Command command) {
     commands.add(command);
     return advance(plan.add(command));
+  }
+
+  // Optimize the shortest-time path to the pose
+  public AutoBuilder optimizedPath(Pose bluePose) {
+    return then(drive(OptimizedPaths.get(currentPose, Robot.toField(bluePose))));
+  }
+
+  public AutoBuilder optimizedPath(Pose bluePose, List<Zone> extraBlueObstacles) {
+    List<Zone> extraObstacles = new ArrayList<>();
+    for (Zone obstacle : extraBlueObstacles) extraObstacles.add(Robot.toField(obstacle));
+    return then(drive(OptimizedPaths.get(currentPose, Robot.toField(bluePose), extraObstacles)));
   }
 
   public AutoBuilder then(Command command, double simSeconds) {

@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.auto.vis;
 import com.pedropathing.follower.Follower;
 
 import org.firstinspires.ftc.teamcode.auto.AutoBuilder;
+import org.firstinspires.ftc.teamcode.auto.utils.OptimizedPaths;
+import org.firstinspires.ftc.teamcode.auto.utils.PathRefiner;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimResult;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
@@ -27,7 +29,8 @@ public final class ExportAutoPath {
                 args.length == 0 ? "TeamCode/build/exports/auto-path.pp" : args[0]);
 
         String autoName = args.length > 1 ? args[1] : "ExampleAuto";
-        System.out.println("Exporting " + AUTO_PACKAGE + "." + autoName);
+        System.out.println("Exporting " + AUTO_PACKAGE + "." + autoName + " with optimized paths");
+        OptimizedPaths.optimizer = PathRefiner::refine;
         export(createRoutine(autoName), output);
     }
 
