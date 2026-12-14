@@ -1,5 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
+import type { StartPose } from "../types";
 import { DEFAULT_SETTINGS } from "../config";
 import { RUN_COLORS } from "../view/scene/colors";
 import { parseProject, robotConfigOf, type ProjectDoc } from "../io";
@@ -70,7 +71,17 @@ export class PathFeed {
   error = $state<string | null>(null);
   file = $state("");
   updatedAt = $state<number | null>(null);
-  warnings = $state.raw<string[]>([]);
+  private projectWarnings = $state.raw<string[]>([]);
+  warnings = $derived.by(() => {
+    if (this.autoHidden) return [];
+    if (!this.exportError) return [...new SvelteSet(this.projectWarnings)];
+    // A failed export leaves the previous .pp on disk. Read the current attempt's warnings from its log.
+    const warnings = Array.from(
+      this.exportError.matchAll(/^Viewer warning: (.+)$/gm),
+      (match) => match[1],
+    );
+    return [...new SvelteSet(warnings)];
+  });
   /** Compiler or runtime output from the last failed Java export. */
   exportError = $state<string | null>(null);
   sim = $state.raw<SimData | null>(null);
@@ -135,7 +146,7 @@ export class PathFeed {
 
     this.applySim(message.simText);
     this.doc = result.doc;
-    this.warnings = result.warnings;
+    this.projectWarnings = result.warnings;
     this.error = null;
     this.status = "ok";
     this.updatedAt = message.mtimeMs;
@@ -271,6 +282,7 @@ export class PathFeed {
 
 /** What the layers panel toggles. Nothing is saved between reloads. */
 export class ViewOptions {
+  testPose = $state<StartPose | null>(null);
   fieldMap = $state(DEFAULT_SETTINGS.fieldMap);
   showControlPoints = $state(true);
   showHeadings = $state(true);

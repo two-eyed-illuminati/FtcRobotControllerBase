@@ -7,9 +7,13 @@ import com.pedropathing.paths.PathSegment;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.Line;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
+import com.skeletonarmy.marrow.zones.Zone;
+
+import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public final class PpExporter {
     private static final int HEADING_SAMPLES = 8;
@@ -17,12 +21,33 @@ public final class PpExporter {
 
     private final List<String> paths = new ArrayList<>();
     private final List<String> sequence = new ArrayList<>();
+    private final List<String> warnings = new ArrayList<>();
     private int waits;
     private Pose startPose;
 
     public void startAt(Pose pose) {
         startPose = pose;
     }
+
+  public void checkOptimizedPath(Pose start, Pose end, List<Zone> extraObstacles) {
+    checkPose("start", start, extraObstacles);
+    checkPose("target", end, extraObstacles);
+  }
+
+  private void checkPose(String position, Pose pose, List<Zone> extraObstacles) {
+    double x = pose.x(), y = pose.y(), heading = pose.heading();
+    boolean outside = WeaverConfig.outsideField(x, y, heading);
+    boolean contact = !WeaverConfig.clearOfObstacles(x, y, heading, WeaverConfig.FIELD_OBSTACLES, 0)
+      || !WeaverConfig.clearOfObstacles(x, y, heading, extraObstacles, 0);
+    if (!outside && !contact) return;
+    String problem = outside && contact ? "extends outside the field and touches an obstacle"
+      : outside ? "extends outside the field" : "touches an obstacle";
+    String warning = String.format(Locale.ROOT,
+      "Optimized path %s (%.2f in, %.2f in, %.2f°): the robot %s.",
+      position, x, y, Math.toDegrees(heading), problem);
+    warnings.add("\"" + warning + "\"");
+    System.out.println("Viewer warning: " + warning);
+  }
 
     public void add(Path path) {
         for (PathSegment segment : path.getSegments()) {
@@ -46,6 +71,11 @@ public final class PpExporter {
         json.append("{\n");
         json.append("  \"version\": \"1.5.0\",\n");
         json.append("  \"startPoint\": ").append(startPointJson(startPose)).append(",\n");
+        if (!warnings.isEmpty()) {
+          json.append("  \"warnings\": [");
+          appendItems(json, warnings, "    ");
+          json.append("\n  ],\n");
+        }
         json.append("  \"lines\": [");
         appendItems(json, paths, "    ");
         json.append("\n  ],\n");

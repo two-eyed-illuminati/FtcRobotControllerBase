@@ -64,6 +64,12 @@ export function projectFromJson(
   }
 
   const warnings: string[] = [];
+  if (Array.isArray(raw.warnings)) {
+    for (const warning of raw.warnings) {
+      if (typeof warning === "string" && warning.trim())
+        warnings.push(warning.trim());
+    }
+  }
   if (
     typeof raw.version === "string" &&
     compareVersions(raw.version, PROJECT_VERSION) > 0

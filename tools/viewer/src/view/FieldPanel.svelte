@@ -18,6 +18,7 @@
   import { polylinePath } from "./scene/svgPath";
   import { FIELD_POINT_COLOR, GHOST_COLOR } from "./scene/colors";
   import { fieldMapSource } from "./fieldMap";
+  import { editPose, fieldPoint, playbackPose } from "./pose";
   import { createViewport } from "./viewport";
 
   interface Props {
@@ -70,7 +71,16 @@
       : [],
   );
 
-  let sample = $derived(playback.sample);
+  let pose = $derived(options.testPose);
+  let displayedPose = $derived(
+    pose ??
+      (playback.sample || (options.showRobotAtStart && doc)
+        ? playbackPose(playback.sample, doc?.startPoint)
+        : null),
+  );
+  let field: HTMLDivElement;
+  let gesture: "place" | "rotate" | null = null;
+  let handleDistance = $derived(robot.rLength / 2 + 6);
   let trace = $derived(
     feed.shownSim && options.showTrace
       ? feed.shownSim.samples.x.map((px, i) => ({
@@ -101,7 +111,8 @@
   let loadedRobotImage = $state("");
   const robotImageSrc = "/robot.png";
   let assetsReady = $derived(
-    loadedFieldMap === fieldMapSrc && loadedRobotImage === robotImageSrc,
+    loadedFieldMap === fieldMapSrc &&
+      (!displayedPose || loadedRobotImage === robotImageSrc),
   );
 
   function onWheel(event: WheelEvent) {
@@ -110,9 +121,7 @@
       MAX_ZOOM,
       Math.max(MIN_ZOOM, view.zoom * Math.exp(-event.deltaY * 0.002)),
     );
-    const rect = (event.currentTarget as HTMLElement)
-      .querySelector("[data-field]")!
-      .getBoundingClientRect();
+    const rect = field.getBoundingClientRect();
     const ratio = zoom / view.zoom;
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
@@ -125,18 +134,41 @@
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !event.isPrimary) return;
+    const stage = event.currentTarget as HTMLElement;
+    stage.setPointerCapture(event.pointerId);
+    if (
+      pose &&
+      !event.shiftKey &&
+      event.target instanceof Element &&
+      field.contains(event.target)
+    ) {
+      gesture = event.target.closest("[data-turn]") ? "rotate" : "place";
+      if (gesture === "place") onPointerMove(event);
+      return;
+    }
     panning = { x: event.clientX - view.panX, y: event.clientY - view.panY };
-    (event.currentTarget as Element).setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent) {
+    if (!event.isPrimary) return;
+    if (gesture && pose) {
+      editPose(pose, fieldPoint(field.getBoundingClientRect(), event), gesture);
+      return;
+    }
     if (!panning) return;
     view = {
       ...view,
       panX: event.clientX - panning.x,
       panY: event.clientY - panning.y,
     };
+  }
+
+  function endGesture() {
+    if (gesture && pose)
+      console.info("[viewer] pose edited", gesture, $state.snapshot(pose));
+    gesture = null;
+    panning = null;
   }
 
   function resetView() {
@@ -147,25 +179,33 @@
 <main
   class={[
     surfaceClass,
-    "grid min-h-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] gap-2 p-2",
+    "grid min-h-0 gap-2 p-2",
+    pose
+      ? "grid-cols-1 grid-rows-1"
+      : "grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto]",
   ]}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={[
       "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-body/10",
-      panning ? "cursor-grabbing" : "cursor-grab",
+      panning
+        ? "cursor-grabbing"
+        : pose
+          ? "cursor-crosshair touch-none"
+          : "cursor-grab",
     ]}
     bind:clientWidth={stageWidth}
     bind:clientHeight={stageHeight}
     onwheel={onWheel}
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
-    onpointerup={() => (panning = null)}
-    onlostpointercapture={() => (panning = null)}
-    ondblclick={resetView}
+    onpointerup={endGesture}
+    onlostpointercapture={endGesture}
+    ondblclick={pose ? undefined : resetView}
   >
     <div
+      bind:this={field}
       data-field
       class="relative overflow-clip rounded-lg bg-base select-none"
       role="img"
@@ -178,6 +218,59 @@
         onSettled={() => (loadedFieldMap = fieldMapSrc)}
       />
 
+      {#if displayedPose}
+        <RobotSprite
+          xy={{ x: x(displayedPose.x), y: y(displayedPose.y) }}
+          heading={-displayedPose.headingDeg}
+          widthPx={x(robot.rLength)}
+          heightPx={x(robot.rWidth)}
+          src={robotImageSrc}
+          onImageSettled={() => (loadedRobotImage = robotImageSrc)}
+        />
+      {/if}
+      {#if pose}
+        <svg
+          class="absolute inset-0 z-40"
+          width={pixels}
+          height={pixels}
+          viewBox={`0 0 ${FIELD_SIZE} ${FIELD_SIZE}`}
+          aria-hidden="true"
+        >
+          <g
+            transform={`translate(${pose.x} ${FIELD_SIZE - pose.y})`}
+            stroke="#ff69ac"
+            fill="none"
+            stroke-width=".6"
+          >
+            <path d={`M${-pose.x} 0 H0 V${pose.y}`} stroke-dasharray="1 1" />
+            <g transform={`rotate(${-pose.headingDeg})`}>
+              <rect
+                x={-robot.rLength / 2}
+                y={-robot.rWidth / 2}
+                width={robot.rLength}
+                height={robot.rWidth}
+                rx=".7"
+              />
+              <path d={`M0 0 H${handleDistance}`} />
+              <circle
+                cx={handleDistance}
+                r="1.9"
+                fill="var(--color-primary)"
+                stroke="white"
+              />
+              <circle
+                data-turn
+                cx={handleDistance}
+                r="4.5"
+                fill="transparent"
+                stroke="none"
+                class="cursor-grab"
+              />
+            </g>
+            <circle r="1" fill="white" />
+          </g>
+        </svg>
+      {/if}
       {#if feed.doc}
         {#if doc}
           <svg
@@ -201,25 +294,6 @@
           </svg>
         {/if}
 
-        {#if sample}
-          <RobotSprite
-            xy={{ x: x(sample.x), y: y(sample.y) }}
-            heading={-(sample.heading * 180) / Math.PI}
-            widthPx={x(robot.rLength)}
-            heightPx={x(robot.rWidth)}
-            src={robotImageSrc}
-            onImageSettled={() => (loadedRobotImage = robotImageSrc)}
-          />
-        {:else if options.showRobotAtStart && doc}
-          <RobotSprite
-            xy={{ x: x(doc.startPoint.x), y: y(doc.startPoint.y) }}
-            heading={-doc.startPoint.headingDeg}
-            widthPx={x(robot.rLength)}
-            heightPx={x(robot.rWidth)}
-            src={robotImageSrc}
-            onImageSettled={() => (loadedRobotImage = robotImageSrc)}
-          />
-        {/if}
         {#each runSamples as { run, sample: runSample } (run.id)}
           <RobotSprite
             xy={{ x: x(runSample.x), y: y(runSample.y) }}
@@ -306,6 +380,8 @@
       {/if}
     </div>
   </div>
-  <TelemetryPanel />
-  <div class="col-span-2"><PlaybackBar /></div>
+  {#if !pose}
+    <TelemetryPanel />
+    <div class="col-span-2"><PlaybackBar /></div>
+  {/if}
 </main>

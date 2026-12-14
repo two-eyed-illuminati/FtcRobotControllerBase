@@ -20,10 +20,9 @@
   onMount(() => void feed.start());
 </script>
 
-<StatusBar {theme} />
-
-<div class="h-screen w-screen px-3 pt-17 pb-3">
-  <div class="viewer-grid h-full gap-3">
+<div class="flex h-screen w-screen flex-col pt-14">
+  <StatusBar {theme} />
+  <div class="viewer-grid min-h-0 flex-1 gap-3 p-3">
     <LayersPanel />
     <FieldPanel scheme={theme.resolved} />
   </div>

@@ -3,7 +3,9 @@
   import { onMount } from "svelte";
   import { flattenToAtomicSegments } from "../utils/pathTraversal";
   import { AVAILABLE_FIELD_MAPS } from "../config/defaults";
-  import { useFeed, useOptions } from "../state/viewer.svelte";
+  import PosePanel from "./PosePanel.svelte";
+  import { playbackPose } from "./pose";
+  import { useFeed, useOptions, usePlayback } from "../state/viewer.svelte";
   import PanelSection from "../lib/components/ui/PanelSection.svelte";
   import IconButton from "../lib/components/ui/IconButton.svelte";
   import AutoPicker from "./AutoPicker.svelte";
@@ -17,7 +19,27 @@
   const options = useOptions();
 
   let fileInput = $state<HTMLInputElement>();
-  let tab = $state<"runs" | "layers">("runs");
+  const playback = usePlayback();
+  type Tab = "runs" | "layers" | "pose";
+  let tab = $state<Tab>("runs");
+
+  function resetPose() {
+    const pose = playbackPose(playback.sample, feed.shownDoc?.startPoint);
+    options.testPose = pose;
+    console.info("[viewer] test pose", pose);
+  }
+
+  function selectTab(next: Tab) {
+    if (next === tab) return;
+    if (next === "pose") {
+      playback.pause();
+      resetPose();
+    } else {
+      options.testPose = null;
+    }
+    tab = next;
+  }
+
   let visibleRuns = $derived(feed.runs.filter((run) => run.visible).length);
   let fileRuns = $derived(feed.runs.filter((run) => run.source === null));
 
@@ -74,13 +96,13 @@
   class={[surfaceClass, "flex min-h-0 flex-col gap-1 overflow-hidden p-2"]}
   aria-label="Layers"
 >
-  <div class="grid grid-cols-2 rounded-lg bg-body/10 p-0.5" role="tablist">
+  <div class="grid grid-cols-3 rounded-lg bg-body/10 p-0.5" role="tablist">
     <button
       type="button"
       role="tab"
       aria-selected={tab === "runs"}
       class={tabClass(tab === "runs")}
-      onclick={() => (tab = "runs")}
+      onclick={() => selectTab("runs")}
     >
       Runs
       <span
@@ -95,13 +117,22 @@
       role="tab"
       aria-selected={tab === "layers"}
       class={tabClass(tab === "layers")}
-      onclick={() => (tab = "layers")}
+      onclick={() => selectTab("layers")}
     >
       Layers
     </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === "pose"}
+      class={tabClass(tab === "pose")}
+      onclick={() => selectTab("pose")}>Pose</button
+    >
   </div>
 
-  {#if tab === "runs"}
+  {#if options.testPose}
+    <PosePanel bind:pose={options.testPose} reset={resetPose} />
+  {:else if tab === "runs"}
     <div class="relative px-0.5">
       <div class="flex h-8 items-center px-0.5">
         <span class="text-xs font-semibold tracking-wide text-body uppercase"

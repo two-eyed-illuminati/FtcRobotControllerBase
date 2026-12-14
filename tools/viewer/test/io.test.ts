@@ -25,6 +25,18 @@ describe("parseProject", () => {
     });
   });
 
+  it("loads path warnings alongside version warnings and ignores malformed entries", () => {
+    const result = parse({
+      ...minimal,
+      version: "99.0.0",
+      warnings: ["Blocked target", null, 42, " "],
+    });
+    expect(result.ok && result.warnings).toEqual([
+      "Blocked target",
+      expect.stringContaining("newer version"),
+    ]);
+  });
+
   it("warns about files from a newer version but still loads them", () => {
     const result = parse({ ...minimal, version: "99.0.0" });
     expect(result.ok && result.warnings).toHaveLength(1);

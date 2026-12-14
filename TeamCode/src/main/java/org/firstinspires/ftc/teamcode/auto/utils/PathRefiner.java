@@ -6,8 +6,6 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathSegment;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
-import com.skeletonarmy.marrow.zones.Point;
-import com.skeletonarmy.marrow.zones.PolygonZone;
 import com.skeletonarmy.marrow.zones.Zone;
 
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
@@ -36,8 +34,6 @@ public final class PathRefiner {
   private static final double ROTATION_COST = 0.01;
   private static final double GOAL_RADIUS = 1;
   private static final double HEADING_TOLERANCE = Math.toRadians(2);
-  private final double width = WeaverConfig.PATH_CONFIG.getRobotWidth();
-  private final double height = WeaverConfig.PATH_CONFIG.getRobotHeight();
   private final double clearance = WeaverConfig.PATH_CONFIG.getClearance();
   private static final double PLAN_SPACING = 0.2;
 
@@ -283,19 +279,8 @@ public final class PathRefiner {
 
   /** True when the robot footprint is inside the field and more than {@code clearance} from every obstacle. */
   private boolean clear(double x, double y, double heading, double clearance) {
-    double cos = Math.abs(Math.cos(heading));
-    double sin = Math.abs(Math.sin(heading));
-    double halfX = (width * cos + height * sin) / 2;
-    double halfY = (width * sin + height * cos) / 2;
-    if (x < halfX || x > WeaverConfig.FIELD_SIZE - halfX
-        || y < halfY || y > WeaverConfig.FIELD_SIZE - halfY) return false;
-    if (obstacles.isEmpty()) return true;
-    PolygonZone robot = new PolygonZone(new Point(x, y), width, height, heading);
-    for (Zone obstacle : obstacles) {
-      double distance = robot.distanceTo(obstacle);
-      if (clearance == 0 ? distance == 0 : distance < clearance) return false;
-    }
-    return true;
+    if (WeaverConfig.outsideField(x, y, heading)) return false;
+    return WeaverConfig.clearOfObstacles(x, y, heading, obstacles, clearance);
   }
 
   private double[] flat(int curve) {

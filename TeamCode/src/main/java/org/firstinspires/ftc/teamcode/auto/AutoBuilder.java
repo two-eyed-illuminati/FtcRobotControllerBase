@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.auto.vis.AutoPlan;
 import org.firstinspires.ftc.teamcode.utils.Robot;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class AutoBuilder {
@@ -74,13 +75,15 @@ public class AutoBuilder {
 
   // Optimize the shortest-time path to the pose
   public AutoBuilder optimizedPath(Pose bluePose) {
-    return then(drive(OptimizedPaths.get(currentPose, Robot.toField(bluePose))));
+    return optimizedPath(bluePose, Collections.emptyList());
   }
 
   public AutoBuilder optimizedPath(Pose bluePose, List<Zone> extraBlueObstacles) {
     List<Zone> extraObstacles = new ArrayList<>();
     for (Zone obstacle : extraBlueObstacles) extraObstacles.add(Robot.toField(obstacle));
-    return then(drive(OptimizedPaths.get(currentPose, Robot.toField(bluePose), extraObstacles)));
+    Pose end = Robot.toField(bluePose);
+    if (follower == null) plan.pp.checkOptimizedPath(currentPose, end, extraObstacles);
+    return then(drive(OptimizedPaths.get(currentPose, end, extraObstacles)));
   }
 
   public AutoBuilder then(Command command, double simSeconds) {

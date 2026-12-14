@@ -41,7 +41,21 @@
   </div>
 </header>
 
-<div class="fixed inset-x-0 top-14 z-90 flex flex-col">
+<div class="max-h-[45vh] shrink-0 overflow-y-auto">
+  {#if feed.warnings.length}
+    <div
+      role="status"
+      class="flex items-start gap-3 bg-warning px-4 py-2 text-sm text-black"
+    >
+      <TriangleAlert class="mt-0.5 size-4 shrink-0" />
+      <div>
+        {#each feed.warnings as warning (warning)}
+          <div><strong>Warning</strong> · {warning}</div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
   {#if feed.status === "error"}
     <div
       role="alert"
@@ -81,9 +95,5 @@
     <div class="bg-warning px-4 py-1 text-xs text-black">
       Simulation: {warning}
     </div>
-  {/each}
-
-  {#each feed.warnings as warning (warning)}
-    <div class="bg-warning px-4 py-1 text-xs text-black">{warning}</div>
   {/each}
 </div>
