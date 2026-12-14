@@ -269,7 +269,7 @@ public final class PathRefiner {
       trial.freeze = 0.7;
       test(trial, "Alternate fit, tangent then turn");
     }
-    if (center == null) return;
+    if (center == null) center = hold.copy();
 
     for (double scale : COARSE_STEP_SCALES) stepAround(scale);
     double before;

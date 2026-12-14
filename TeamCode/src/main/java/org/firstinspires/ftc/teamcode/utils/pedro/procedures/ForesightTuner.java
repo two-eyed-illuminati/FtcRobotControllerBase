@@ -462,7 +462,7 @@ class HeadingBraking extends TuningOpMode<List<Double>> {
         localizer.setPose(Pose.zero());
         localizer.update();
 
-        List<Double> coefficients = Collections.emptyList();
+        List<Double> coefficients = new ArrayList<>();
 
         POWERS = biasedGradient(trials, maxPower, minPower, bias);
 
@@ -725,7 +725,7 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
 
         POWERS = biasedGradient(trials, maxPower, minPower, bias);
 
-        List<Double> coefficients = Collections.emptyList();
+        List<Double> coefficients = new ArrayList<>();
 
         Thread.sleep(1000);
         waitForStart();
@@ -893,7 +893,7 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
 
         POWERS = biasedGradient(trials, maxPower, minPower, bias);
 
-        List<Double> coefficients = Collections.emptyList();
+        List<Double> coefficients = new ArrayList<>();
 
         Thread.sleep(1000);
         waitForStart();

@@ -17,7 +17,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -50,7 +49,7 @@ public final class OptimizedPaths {
   private OptimizedPaths() {}
 
   public static Path get(Pose start, Pose end) {
-    return get(start, end, Collections.emptyList());
+    return get(start, end, new ArrayList<>());
   }
 
   /** Also avoids {@code extraObstacles}, in field coordinates; they are part of the stored path's key. */

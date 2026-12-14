@@ -6,14 +6,14 @@ import com.skeletonarmy.marrow.zones.Point;
 import com.skeletonarmy.marrow.zones.PolygonZone;
 import com.skeletonarmy.marrow.zones.Zone;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Shared dimensions in inches. Fixed obstacles use absolute field coordinates for both alliances. */
 public final class WeaverConfig {
   public static final double FIELD_SIZE = 141.5;
   public static final PathConfig PATH_CONFIG = new PathConfig();
-  public static final List<Zone> FIELD_OBSTACLES = Collections.emptyList();
+  public static final List<Zone> FIELD_OBSTACLES = new ArrayList<>();
 
   private WeaverConfig() {}
 

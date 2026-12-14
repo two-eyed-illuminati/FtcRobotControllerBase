@@ -113,7 +113,7 @@ final class PoseAStar {
   }
 
   List<Pose> search(Pose start) {
-    if (margin(start) < 0 || margin(end) < 0) return Collections.emptyList();
+    if (margin(start) < 0 || margin(end) < 0) return new ArrayList<>();
     if (connects(start, end, 0)) return Arrays.asList(start, end);
     int heading = (int) Math.round(start.heading() / STEP);
     Node root = new Node(start, heading, null, 0, 0);
@@ -141,7 +141,7 @@ final class PoseAStar {
       visit(n, x, y, n.bin - 1);
       visit(n, x, y, n.bin + 1);
     }
-    return Collections.emptyList();
+    return new ArrayList<>();
   }
 
   private double cornerMargin(Pose a, Pose point, Pose b) {
