@@ -19,10 +19,10 @@ import java.util.Locale;
 
 /**
  * A path found by PathRefiner, stored as text so the hub rebuilds the same Pedro path.
- * LINE and WEAVER paths are rebuilt from the poses; REFINED paths carry their own geometry and heading plan.
+ * LINE and WEAVER paths are rebuilt from the poses; REFINED and POSES store geometry and headings.
  */
 public final class RefinedPath {
-  public enum Kind { LINE, WEAVER, REFINED }
+  public enum Kind { LINE, WEAVER, REFINED, FALLBACK, POSES }
 
   private static final int TIME_SAMPLES = 200;
   private static final double PROFILE_VELOCITY = 60;
@@ -36,6 +36,7 @@ public final class RefinedPath {
   final double turnStart;
   final double turnEnd;
   final double freeze;
+  /** Absolute knot headings for POSES, tangent corrections for REFINED. */
   final double[] offsets;
   /** Bezier control points per leg, as x0, y0, x1, y1, ...; two points make a line. */
   final double[][] legs;
@@ -61,14 +62,27 @@ public final class RefinedPath {
     return new RefinedPath(Kind.WEAVER, reverse, false, 0, 0, 0, 1, new double[4], new double[0][]);
   }
 
+  static RefinedPath fallback() {
+    return new RefinedPath(Kind.FALLBACK, false, false, 0, 0, 0, 1, new double[4], new double[0][]);
+  }
+
   public Path toPath(Pose start, Pose end, List<Zone> obstacles) {
     switch (kind) {
       case LINE:
         return Paths.line(start, end).linear(start, end);
+      case FALLBACK:
       case WEAVER:
         return reverse
           ? weaverPath(start, end.withHeading(end.heading() + Math.PI), obstacles).reverseTangent()
           : weaverPath(start, end, obstacles);
+      case POSES:
+        Path[] segments = new Path[legs.length];
+        for (int i = 0; i < legs.length; i++) {
+          double initial = i == 0 ? start.heading() : offsets[i];
+          double target = i == legs.length - 1 ? end.heading() : offsets[i + 1];
+          segments[i] = new AtomicPath(curve(legs[i])).heading((ignored, t) -> initial + t * wrapAngle(target - initial));
+        }
+        return segments.length == 1 ? segments[0] : new CompoundPath(segments);
       default:
         return refinedPath(start, end);
     }
@@ -132,16 +146,19 @@ public final class RefinedPath {
     return paths.length == 1 ? paths[0] : new CompoundPath(paths);
   }
 
-  /** Format: "line", "weaver forward|reverse", or "refined tangent reverse turn turnStart turnEnd freeze o0 o1 o2 o3 legs". */
+  /** Format: "line", "weaver forward|reverse [fallback]", "poses headings... legs", or "refined tangent reverse turn turnStart turnEnd freeze o0 o1 o2 o3 legs". */
   public String encode() {
     switch (kind) {
       case LINE:
         return "line";
+      case FALLBACK:
+        return "weaver forward fallback";
       case WEAVER:
         return "weaver " + (reverse ? "reverse" : "forward");
       default:
-        StringBuilder text = new StringBuilder(String.format(Locale.ROOT, "refined %b %b %.4f %.4f %.4f %.4f",
-          followTangent, reverse, turn, turnStart, turnEnd, freeze));
+        StringBuilder text = kind == Kind.POSES ? new StringBuilder("poses")
+          : new StringBuilder(String.format(Locale.ROOT, "refined %b %b %.4f %.4f %.4f %.4f",
+            followTangent, reverse, turn, turnStart, turnEnd, freeze));
         for (double offset : offsets) text.append(String.format(Locale.ROOT, " %.4f", offset));
         text.append(' ');
         for (int i = 0; i < legs.length; i++) {
@@ -161,16 +178,23 @@ public final class RefinedPath {
       case "line":
         return line();
       case "weaver":
+        if (parts.length > 2 && parts[2].equals("fallback")) return fallback();
         return weaver(parts[1].equals("reverse"));
+      case "poses":
       case "refined":
-        double[] offsets = new double[4];
-        for (int i = 0; i < 4; i++) offsets[i] = Double.parseDouble(parts[7 + i]);
-        String[] encodedLegs = parts[11].split(";");
+        boolean poses = parts[0].equals("poses");
+        double[] offsets = new double[poses ? parts.length - 2 : 4];
+        for (int i = 0; i < offsets.length; i++) offsets[i] = Double.parseDouble(parts[(poses ? 1 : 7) + i]);
+        String[] encodedLegs = parts[parts.length - 1].split(";");
         double[][] legs = new double[encodedLegs.length][];
         for (int i = 0; i < legs.length; i++) {
           String[] values = encodedLegs[i].split(",");
           legs[i] = new double[values.length];
           for (int j = 0; j < values.length; j++) legs[i][j] = Double.parseDouble(values[j]);
+        }
+        if (poses) {
+          if (offsets.length != legs.length + 1) throw new IllegalArgumentException("Missing leg heading");
+          return new RefinedPath(Kind.POSES, false, false, 0, 0, 0, 1, offsets, legs);
         }
         return new RefinedPath(Kind.REFINED, Boolean.parseBoolean(parts[2]), Boolean.parseBoolean(parts[1]),
           Double.parseDouble(parts[3]), Double.parseDouble(parts[4]), Double.parseDouble(parts[5]),

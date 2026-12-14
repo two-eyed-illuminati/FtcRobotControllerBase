@@ -10,6 +10,7 @@ import com.skeletonarmy.marrow.zones.Zone;
 
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.SimResult;
 import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
@@ -21,8 +22,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Build-time refinement of Weaver paths.
- * Starts from the faster default Weaver route, tries seed heading plans, then pattern-searches
+ * Build-time refinement of Weaver and pose A* paths.
+ * Each planner supplies its own geometry. Try heading plans, then search locally
  * around the best one. Score is simulated arrival time + ROTATION_COST * turned radians,
  * and refinements must fit inside the field with the configured obstacle clearance.
  */
@@ -68,12 +69,16 @@ public final class PathRefiner {
     }
   }
 
-  private static final class Record {
+  static final class Record {
     final RefinedPath path;
     final double score;
     final double time;
     final boolean physical;
     final boolean keepsBuffer;
+
+    boolean valid() {
+      return keepsBuffer && Double.isFinite(time);
+    }
 
     Record(RefinedPath path, double score, double time, boolean physical, boolean keepsBuffer) {
       this.path = path;
@@ -90,13 +95,14 @@ public final class PathRefiner {
   private final PathSimulator simulator = new PathSimulator(SimRobot.create(Constants.foresightConfig));
   private final Set<String> visited = new HashSet<>();
   private double[][][] curves;
+  Record raw;
   private Record best;
   private Settings center;
   private double centerScore = Double.POSITIVE_INFINITY;
   private String bestChange = "Default Weaver";
   private int tried;
 
-  private PathRefiner(Pose start, Pose end, List<Zone> obstacles) {
+  PathRefiner(Pose start, Pose end, List<Zone> obstacles) {
     this.start = start;
     this.end = end;
     this.obstacles = obstacles;
@@ -107,28 +113,85 @@ public final class PathRefiner {
       System.out.println("  " + start + " -> " + end + ": already at the goal, driving a line");
       return RefinedPath.line();
     }
-    return new PathRefiner(start, end, obstacles).run();
+    System.out.printf(Locale.ROOT, "  %s -> %s: Weaver + pose A*, clearance %.2f, %d trials each%n",
+      start, end, WeaverConfig.PATH_CONFIG.getClearance(), TRIAL_LIMIT);
+    PathRefiner weaver = new PathRefiner(start, end, obstacles);
+    PathRefiner grid = new PathRefiner(start, end, obstacles);
+    Record first = weaver.optimizeWeaver();
+    Record second = grid.optimizeGrid();
+    if (second != null && second.valid() && (first == null || !first.valid() || second.score < first.score)) {
+      System.out.println("  Selected pose A*");
+      return second.path;
+    }
+    if (first != null && first.valid()) {
+      System.out.println("  Selected Weaver");
+      return first.path;
+    }
+    if (first != null && first.physical && Double.isFinite(first.time)) {
+      System.out.println("  WARNING: no buffered route, retaining contact-free Weaver baseline");
+      return first.path;
+    }
+    System.out.println("  WARNING: neither planner found a usable route, falling back to default Weaver");
+    return RefinedPath.fallback();
   }
 
-  private RefinedPath run() {
-    Record forward = measure(RefinedPath.weaver(false));
+  int trials() {
+    return tried;
+  }
+
+  Record optimizeWeaver() {
+    try {
+      return searchWeaver();
+    } catch (IllegalArgumentException error) {
+      System.out.println("  Weaver rejected the geometry: " + error.getMessage());
+      return best;
+    }
+  }
+
+  private Record searchWeaver() {
+    raw = measure(RefinedPath.weaver(false));
+    best = raw;
     Record reverse = measure(RefinedPath.weaver(true));
-    boolean reverseFaster = reverse.physical && !Double.isInfinite(reverse.time)
-      && (!forward.physical || reverse.time < forward.time);
-    Record baseline = reverseFaster ? reverse : forward;
-    best = baseline.physical ? baseline : new Record(baseline.path, Double.POSITIVE_INFINITY,
-      Double.POSITIVE_INFINITY, false, false);
-    double[][] controls = controls(baseline.path.toPath(start, end, obstacles));
-    double[][] freeControls = controls(RefinedPath.freeWeaverPath(start, end, obstacles));
-    curves = new double[][][] {controls, freeControls};
-
+    boolean reverseFaster = reverse.valid() != raw.valid() ? reverse.valid()
+      : reverse.physical && Double.isFinite(reverse.time) && (!raw.physical || reverse.time < raw.time);
+    best = reverseFaster ? reverse : raw;
+    if (reverseFaster) bestChange = "Reverse Weaver";
+    curves = new double[][][] {
+      controls(best.path.toPath(start, end, obstacles)), controls(RefinedPath.freeWeaverPath(start, end, obstacles))
+    };
     search(reverseFaster);
+    return report("Weaver");
+  }
 
-    System.out.printf(Locale.ROOT,
-      "  %s -> %s: Weaver forward %.2f s, reverse %.2f s; best %.2f s (%s) after %d trials%n",
-      start, end, forward.time, reverse.time, best.time, bestChange, tried);
-    if (!best.physical) System.out.println("  WARNING: no trial avoided contact; keeping the default Weaver route");
-    return best.path;
+  Record optimizeGrid() {
+    try {
+      return searchGrid();
+    } catch (IllegalArgumentException error) {
+      System.out.println("  Pose A* rejected the geometry: " + error.getMessage());
+      return best;
+    }
+  }
+
+  private Record searchGrid() {
+    PoseAStar planner = new PoseAStar(end, obstacles);
+    List<Pose> route = planner.search(start);
+    if (route.isEmpty()) {
+      System.out.println("  Pose A*: no buffered grid route");
+      return null;
+    }
+    RefinedPath seed = planner.fit(route, 1.5, 6);
+    raw = best = measure(seed);
+    bestChange = "Grid headings";
+    RefinedPath alternate = planner.fit(route, 2, 3);
+    curves = new double[][][] {seed.legs, alternate.legs};
+    search(false);
+    return report("Pose A*");
+  }
+
+  private Record report(String planner) {
+    System.out.printf(Locale.ROOT, "  %s: %.2f s -> %.2f s (%s, %d trials, valid=%b)%n",
+      planner, raw.time, best.time, bestChange, tried, best.valid());
+    return best;
   }
 
   private void search(boolean baselineReverse) {
@@ -165,6 +228,9 @@ public final class PathRefiner {
     late.turnStart = 0.5;
     late.turnEnd = 1;
     test(late, "Drive, then turn");
+    Settings finish = late.copy();
+    finish.turnStart = 0.85;
+    test(finish, "Turn near the endpoint");
 
     Settings free = fixed.copy();
     free.curve = 1;
@@ -224,29 +290,39 @@ public final class PathRefiner {
   private void test(Settings settings, String change) {
     if (tried >= TRIAL_LIMIT || !visited.add(settings.key())) return;
     tried++;
-    Record record = measure(new RefinedPath(RefinedPath.Kind.REFINED, settings.reverse, settings.followTangent,
-      settings.turn, settings.turnStart, settings.turnEnd, settings.freeze, settings.offsets.clone(),
-      shiftedGeometry(curves[settings.curve], settings.shifts)));
-    boolean valid = record.keepsBuffer && !Double.isInfinite(record.time);
+    Record record;
+    try {
+      record = measure(new RefinedPath(RefinedPath.Kind.REFINED, settings.reverse, settings.followTangent,
+        settings.turn, settings.turnStart, settings.turnEnd, settings.freeze, settings.offsets.clone(),
+        shiftedGeometry(curves[settings.curve], settings.shifts)));
+    } catch (IllegalArgumentException error) {
+      System.out.println("  Skipping " + change + ": " + error.getMessage());
+      return;
+    }
+    boolean valid = record.valid();
     if (valid && record.score < centerScore - 1e-8) {
       center = settings;
       centerScore = record.score;
     }
-    if (valid && record.score < best.score - 1e-8) {
+    if (valid && (!best.valid() || record.score < best.score - 1e-8)) {
       best = record;
       bestChange = change;
     }
   }
 
   private Record measure(RefinedPath refined) {
+    // Check the rounded geometry the hub receives, including tight clearances.
+    refined = RefinedPath.decode(refined.encode());
     Path path = refined.toPath(start, end, obstacles);
-    List<double[]> trace = simulator.simulate(start, Collections.singletonList(path)).samples();
+    SimResult simulation = simulator.simulate(start, Collections.singletonList(path));
+    List<double[]> trace = simulation.samples();
 
     int lastOutside = -1;
     for (int i = 0; i < trace.size(); i++) {
       if (!arrived(trace.get(i))) lastOutside = i;
     }
-    double time = lastOutside < trace.size() - 1 ? trace.get(lastOutside + 1)[0] : Double.POSITIVE_INFINITY;
+    double time = simulation.warnings().isEmpty() && lastOutside < trace.size() - 1
+      ? trace.get(lastOutside + 1)[0] : Double.POSITIVE_INFINITY;
 
     boolean physical = !trace.isEmpty();
     for (int i = 0; physical && i < trace.size(); i++) {
@@ -279,6 +355,7 @@ public final class PathRefiner {
 
   /** True when the robot footprint is inside the field and more than {@code clearance} from every obstacle. */
   private boolean clear(double x, double y, double heading, double clearance) {
+    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(heading)) return false;
     if (WeaverConfig.outsideField(x, y, heading)) return false;
     return WeaverConfig.clearOfObstacles(x, y, heading, obstacles, clearance);
   }

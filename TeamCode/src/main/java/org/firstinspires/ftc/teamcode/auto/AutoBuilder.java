@@ -82,8 +82,8 @@ public class AutoBuilder {
     List<Zone> extraObstacles = new ArrayList<>();
     for (Zone obstacle : extraBlueObstacles) extraObstacles.add(Robot.toField(obstacle));
     Pose end = Robot.toField(bluePose);
-    if (follower == null) plan.pp.checkOptimizedPath(currentPose, end, extraObstacles);
-    return then(drive(OptimizedPaths.get(currentPose, end, extraObstacles)));
+    return then(drive(OptimizedPaths.get(currentPose, end, extraObstacles,
+      follower == null ? plan.pp::warnFallback : null)));
   }
 
   public AutoBuilder then(Command command, double simSeconds) {

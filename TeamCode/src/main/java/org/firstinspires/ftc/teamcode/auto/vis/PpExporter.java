@@ -7,9 +7,6 @@ import com.pedropathing.paths.PathSegment;
 import com.pedropathing.paths.curves.Curve;
 import com.pedropathing.paths.curves.Line;
 import com.pedropathing.paths.curves.bezier.BezierCurve;
-import com.skeletonarmy.marrow.zones.Zone;
-
-import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,22 +26,10 @@ public final class PpExporter {
         startPose = pose;
     }
 
-  public void checkOptimizedPath(Pose start, Pose end, List<Zone> extraObstacles) {
-    checkPose("start", start, extraObstacles);
-    checkPose("target", end, extraObstacles);
-  }
-
-  private void checkPose(String position, Pose pose, List<Zone> extraObstacles) {
-    double x = pose.x(), y = pose.y(), heading = pose.heading();
-    boolean outside = WeaverConfig.outsideField(x, y, heading);
-    boolean contact = !WeaverConfig.clearOfObstacles(x, y, heading, WeaverConfig.FIELD_OBSTACLES, 0)
-      || !WeaverConfig.clearOfObstacles(x, y, heading, extraObstacles, 0);
-    if (!outside && !contact) return;
-    String problem = outside && contact ? "extends outside the field and touches an obstacle"
-      : outside ? "extends outside the field" : "touches an obstacle";
+  public void warnFallback(Pose start, Pose end) {
     String warning = String.format(Locale.ROOT,
-      "Optimized path %s (%.2f in, %.2f in, %.2f°): the robot %s.",
-      position, x, y, Math.toDegrees(heading), problem);
+      "Using the default Weaver fallback from (%.2f, %.2f) to (%.2f, %.2f). Check the route for collisions.",
+      start.x(), start.y(), end.x(), end.y());
     warnings.add("\"" + warning + "\"");
     System.out.println("Viewer warning: " + warning);
   }

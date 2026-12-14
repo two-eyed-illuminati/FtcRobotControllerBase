@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { PathFeed } from "../src/state/viewer.svelte";
 
 const warning =
-  "Optimized path target (70.00 in, 70.00 in, 0.00°): the robot touches an obstacle.";
+  "Using the default Weaver fallback from (125.56, 94.57) to (94.57, 16.04). Check the route for collisions.";
 const exported = {
   ok: true as const,
   file: "Example.pp",
@@ -16,7 +16,7 @@ const exported = {
   simText: null,
 };
 
-it("shows a blocked target once without a simulation and clears it on a clean export", () => {
+it("shows a fallback once without a simulation and clears it on a clean export", () => {
   const feed = new PathFeed();
   feed.apply(exported);
   expect(feed.status).toBe("ok");
@@ -36,9 +36,9 @@ it("shows warnings from the failed attempt instead of the previous export", () =
   const feed = new PathFeed();
   feed.apply({
     ...exported,
-    exportError: "Viewer warning: New target blocked\nJava failed",
+    exportError: "Viewer warning: New route fallback\nJava failed",
   });
-  expect(feed.warnings).toEqual(["New target blocked"]);
+  expect(feed.warnings).toEqual(["New route fallback"]);
   feed.apply({
     ok: false,
     file: "Missing.pp",

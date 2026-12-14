@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.function.BiConsumer;
 
 /**
  * Paths optimized on the computer (PathRefiner) by the optimizeAutoPaths Gradle task.
@@ -54,6 +55,10 @@ public final class OptimizedPaths {
 
   /** Also avoids {@code extraObstacles}, in field coordinates; they are part of the stored path's key. */
   public static Path get(Pose start, Pose end, List<Zone> extraObstacles) {
+    return get(start, end, extraObstacles, null);
+  }
+
+  public static Path get(Pose start, Pose end, List<Zone> extraObstacles, BiConsumer<Pose, Pose> onFallback) {
     List<Zone> allObstacles = new ArrayList<>(WeaverConfig.FIELD_OBSTACLES);
     allObstacles.addAll(extraObstacles);
     String key = key(start, end, extraObstacles);
@@ -67,11 +72,13 @@ public final class OptimizedPaths {
     } else if (encoded == null) {
       System.out.println("OptimizedPaths: miss for " + key + " among " + stored.size()
         + " stored paths, driving the default Weaver route. Rebuild the APK to optimize it.");
-      encoded = RefinedPath.weaver(false).encode();
+      encoded = RefinedPath.fallback().encode();
     } else {
       System.out.println("OptimizedPaths: hit for " + key + ": " + encoded.split(" ")[0]);
     }
-    return RefinedPath.decode(encoded).toPath(start, end, allObstacles);
+    RefinedPath route = RefinedPath.decode(encoded);
+    if (route.kind == RefinedPath.Kind.FALLBACK && onFallback != null) onFallback.accept(start, end);
+    return route.toPath(start, end, allObstacles);
   }
 
   static void save(File file) throws IOException {
@@ -89,7 +96,8 @@ public final class OptimizedPaths {
   }
 
   private static String key(Pose start, Pose end, List<Zone> extraObstacles) {
-    StringBuilder key = new StringBuilder(String.format(Locale.ROOT, "%.2f,%.2f,%.4f>%.2f,%.2f,%.4f",
+    StringBuilder key = new StringBuilder(String.format(Locale.ROOT, "pose-v1|%s|%.2f,%.2f,%.4f>%.2f,%.2f,%.4f",
+      WeaverConfig.PATH_CONFIG,
       start.x(), start.y(), start.heading(), end.x(), end.y(), end.heading()));
     for (Zone obstacle : extraObstacles) key.append('|').append(shape(obstacle));
     return key.toString();
