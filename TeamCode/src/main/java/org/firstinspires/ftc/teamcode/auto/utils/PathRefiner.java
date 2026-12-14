@@ -1,11 +1,8 @@
 package org.firstinspires.ftc.teamcode.auto.utils;
 
 import com.pedropathing.math.Pose;
-import com.pedropathing.math.Vector2D;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathSegment;
-import com.pedropathing.paths.curves.Curve;
-import com.pedropathing.paths.curves.bezier.BezierCurve;
 import com.skeletonarmy.marrow.zones.Zone;
 
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
@@ -22,8 +19,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Build-time refinement of Weaver and pose A* paths.
- * Each planner supplies its own geometry. Try heading plans, then search locally
+ * Build-time refinement of a single pose A* route.
+ * Try curve fits and heading plans, then search locally
  * around the best one. Score is simulated arrival time + ROTATION_COST * turned radians,
  * and refinements must fit inside the field with the configured obstacle clearance.
  */
@@ -69,22 +66,20 @@ public final class PathRefiner {
     }
   }
 
-  static final class Record {
+  private static final class Record {
     final RefinedPath path;
     final double score;
     final double time;
-    final boolean physical;
     final boolean keepsBuffer;
 
     boolean valid() {
       return keepsBuffer && Double.isFinite(time);
     }
 
-    Record(RefinedPath path, double score, double time, boolean physical, boolean keepsBuffer) {
+    Record(RefinedPath path, double score, double time, boolean keepsBuffer) {
       this.path = path;
       this.score = score;
       this.time = time;
-      this.physical = physical;
       this.keepsBuffer = keepsBuffer;
     }
   }
@@ -95,14 +90,13 @@ public final class PathRefiner {
   private final PathSimulator simulator = new PathSimulator(SimRobot.create(Constants.foresightConfig));
   private final Set<String> visited = new HashSet<>();
   private double[][][] curves;
-  Record raw;
   private Record best;
   private Settings center;
   private double centerScore = Double.POSITIVE_INFINITY;
-  private String bestChange = "Default Weaver";
+  private String bestChange = "Grid headings";
   private int tried;
 
-  PathRefiner(Pose start, Pose end, List<Zone> obstacles) {
+  private PathRefiner(Pose start, Pose end, List<Zone> obstacles) {
     this.start = start;
     this.end = end;
     this.obstacles = obstacles;
@@ -113,95 +107,121 @@ public final class PathRefiner {
       System.out.println("  " + start + " -> " + end + ": already at the goal, driving a line");
       return RefinedPath.line();
     }
-    System.out.printf(Locale.ROOT, "  %s -> %s: Weaver + pose A*, clearance %.2f, %d trials each%n",
+    System.out.printf(Locale.ROOT, "  %s -> %s: Pose A*, clearance %.2f, up to %d trials%n",
       start, end, WeaverConfig.PATH_CONFIG.getClearance(), TRIAL_LIMIT);
-    PathRefiner weaver = new PathRefiner(start, end, obstacles);
-    PathRefiner grid = new PathRefiner(start, end, obstacles);
-    Record first = weaver.optimizeWeaver();
-    Record second = grid.optimizeGrid();
-    if (second != null && second.valid() && (first == null || !first.valid() || second.score < first.score)) {
-      System.out.println("  Selected pose A*");
-      return second.path;
+    PathRefiner planner = new PathRefiner(start, end, obstacles);
+    try {
+      planner.searchGrid();
+    } catch (IllegalArgumentException error) {
+      System.out.println("  Pose A* rejected the geometry: " + error.getMessage());
     }
-    if (first != null && first.valid()) {
-      System.out.println("  Selected Weaver");
-      return first.path;
-    }
-    if (first != null && first.physical && Double.isFinite(first.time)) {
-      System.out.println("  WARNING: no buffered route, retaining contact-free Weaver baseline");
-      return first.path;
-    }
-    System.out.println("  WARNING: neither planner found a usable route, falling back to default Weaver");
+    if (planner.best != null && planner.best.valid()) return planner.best.path;
+    System.out.println("  WARNING: no valid A* path, falling back to default Weaver");
     return RefinedPath.fallback();
   }
 
-  int trials() {
-    return tried;
-  }
-
-  Record optimizeWeaver() {
-    try {
-      return searchWeaver();
-    } catch (IllegalArgumentException error) {
-      System.out.println("  Weaver rejected the geometry: " + error.getMessage());
-      return best;
-    }
-  }
-
-  private Record searchWeaver() {
-    raw = measure(RefinedPath.weaver(false));
-    best = raw;
-    Record reverse = measure(RefinedPath.weaver(true));
-    boolean reverseFaster = reverse.valid() != raw.valid() ? reverse.valid()
-      : reverse.physical && Double.isFinite(reverse.time) && (!raw.physical || reverse.time < raw.time);
-    best = reverseFaster ? reverse : raw;
-    if (reverseFaster) bestChange = "Reverse Weaver";
-    curves = new double[][][] {
-      controls(best.path.toPath(start, end, obstacles)), controls(RefinedPath.freeWeaverPath(start, end, obstacles))
-    };
-    search(reverseFaster);
-    return report("Weaver");
-  }
-
-  Record optimizeGrid() {
-    try {
-      return searchGrid();
-    } catch (IllegalArgumentException error) {
-      System.out.println("  Pose A* rejected the geometry: " + error.getMessage());
-      return best;
-    }
-  }
-
-  private Record searchGrid() {
+  private void searchGrid() {
     PoseAStar planner = new PoseAStar(end, obstacles);
     List<Pose> route = planner.search(start);
     if (route.isEmpty()) {
       System.out.println("  Pose A*: no buffered grid route");
-      return null;
+      return;
     }
     RefinedPath seed = planner.fit(route, 1.5, 6);
-    raw = best = measure(seed);
-    bestChange = "Grid headings";
+    Record raw = measure(seed);
+    best = raw;
     RefinedPath alternate = planner.fit(route, 2, 3);
     curves = new double[][][] {seed.legs, alternate.legs};
-    search(false);
-    return report("Pose A*");
+    search();
+    if (tried < TRIAL_LIMIT) exploreFits(planner, route);
+    tryCubicBends();
+    System.out.printf(Locale.ROOT, "  Pose A*: %.2f s -> %.2f s (%s, %d trials, valid=%b)%n",
+      raw.time, best.time, bestChange, tried, best.valid());
   }
 
-  private Record report(String planner) {
-    System.out.printf(Locale.ROOT, "  %s: %.2f s -> %.2f s (%s, %d trials, valid=%b)%n",
-      planner, raw.time, best.time, bestChange, tried, best.valid());
-    return best;
+  private void exploreFits(PoseAStar planner, List<Pose> route) {
+    double[][] wide = planner.fit(route, 1, 18).legs;
+    double[][] tight = planner.fit(route, 0, 10).legs;
+    curves = new double[][][] {curves[0], curves[1], wide, tight};
+    double turn = wrapAngle(end.heading() - start.heading());
+    Settings original = center;
+    for (int i = 0; i < curves.length; i++) {
+      if (i > 1 && Arrays.deepEquals(curves[i], curves[0])) continue;
+      Settings trial = new Settings();
+      trial.curve = i;
+      trial.shifts = flat(i);
+      trial.turn = turn;
+      for (double[] range : new double[][] {{0, 0}, {0, 0.3}, {0.25, 0.75}, {0.45, 0.9}, {0.65, 1}, {0.8, 0.95}}) {
+        trial.turnStart = range[0];
+        trial.turnEnd = range[1];
+        test(trial.copy(), "Timing fit " + i);
+        if (turn == 0) break;
+      }
+      if (original != null) {
+        Settings transfer = original.copy();
+        transfer.curve = i;
+        transfer.shifts = flat(i);
+        test(transfer, "Transfer fit " + i);
+      }
+      for (boolean reverse : new boolean[] {false, true}) {
+        Settings tangent = new Settings();
+        tangent.curve = i;
+        tangent.shifts = flat(i);
+        tangent.followTangent = true;
+        tangent.reverse = reverse;
+        tangent.turnEnd = 0.25;
+        tangent.freeze = 0.8;
+        test(tangent, "Tangent fit " + i);
+      }
+    }
+    if (center != null && !center.followTangent && turn != 0) {
+      Settings base = center.copy();
+      for (double start : new double[] {0, 0.15, 0.3, 0.45, 0.55, 0.65, 0.75}) {
+        for (double duration : new double[] {0.15, 0.3, 0.5}) {
+          Settings trial = base.copy();
+          trial.turn = turn;
+          trial.turnStart = start;
+          trial.turnEnd = Math.min(1, start + duration);
+          test(trial, "Turn window");
+        }
+      }
+    }
+    if (center != null && center != original) {
+      stepAround(0.5);
+      stepAround(0.25);
+    }
   }
 
-  private void search(boolean baselineReverse) {
+  private void tryCubicBends() {
+    if (center == null || tried >= TRIAL_LIMIT) return;
+    Settings original = center.copy();
+    double[][] source = shiftedGeometry(curves[original.curve], original.shifts);
+    if (source.length == 1) return;
+    int index = curves.length;
+    curves = Arrays.copyOf(curves, index + 4);
+    for (double handle : new double[] {0.35, 0.5, 0.8, 0.95}) {
+      double[][] legs = source.clone();
+      for (int i = 0; i < source.length; i++) {
+        double[] q = source[i];
+        if (q.length != 6) continue;
+        legs[i] = new double[] {q[0], q[1],
+          q[0] + handle * (q[2] - q[0]), q[1] + handle * (q[3] - q[1]),
+          q[4] + handle * (q[2] - q[4]), q[5] + handle * (q[3] - q[5]), q[4], q[5]};
+      }
+      curves[index] = legs;
+      Settings candidate = original.copy();
+      candidate.curve = index++;
+      candidate.shifts = flat(candidate.curve);
+      test(candidate, "Cubic bend " + handle);
+    }
+  }
+
+  private void search() {
     Settings tangent = new Settings();
     tangent.followTangent = true;
-    tangent.reverse = baselineReverse;
     tangent.shifts = flat(0);
     Settings fixed = tangent.copy();
     fixed.followTangent = false;
-    fixed.reverse = false;
     double seedTurn = wrapAngle(end.heading() - start.heading());
     if (Math.abs(seedTurn) <= 0.05) seedTurn = 0;
 
@@ -209,7 +229,7 @@ public final class PathRefiner {
     Settings hold = fixed.copy();
     hold.turnEnd = 1;
     test(hold, "Hold, then turn at goal");
-    for (boolean reverse : new boolean[] {tangent.reverse, !tangent.reverse}) {
+    for (boolean reverse : new boolean[] {false, true}) {
       for (double turnEnd : new double[] {0.15, 0.35}) {
         Settings trial = tangent.copy();
         trial.reverse = reverse;
@@ -240,14 +260,14 @@ public final class PathRefiner {
       trial.turn = seedTurn;
       trial.turnStart = window[0];
       trial.turnEnd = window[1];
-      test(trial, String.format(Locale.ROOT, "Free-heading curve, turn %.0f-%.0f%%", 100 * window[0], 100 * window[1]));
+      test(trial, String.format(Locale.ROOT, "Alternate fit, turn %.0f-%.0f%%", 100 * window[0], 100 * window[1]));
     }
     for (boolean reverse : new boolean[] {false, true}) {
       Settings trial = free.copy();
       trial.followTangent = true;
       trial.reverse = reverse;
       trial.freeze = 0.7;
-      test(trial, "Free-heading curve, tangent then turn");
+      test(trial, "Alternate fit, tangent then turn");
     }
     if (center == null) return;
 
@@ -324,11 +344,7 @@ public final class PathRefiner {
     double time = simulation.warnings().isEmpty() && lastOutside < trace.size() - 1
       ? trace.get(lastOutside + 1)[0] : Double.POSITIVE_INFINITY;
 
-    boolean physical = !trace.isEmpty();
-    for (int i = 0; physical && i < trace.size(); i++) {
-      physical = clear(trace.get(i)[1], trace.get(i)[2], trace.get(i)[3], 0);
-    }
-    boolean keepsBuffer = physical;
+    boolean keepsBuffer = !trace.isEmpty();
     for (int i = 0; keepsBuffer && i < trace.size(); i++) {
       keepsBuffer = clear(trace.get(i)[1], trace.get(i)[2], trace.get(i)[3], clearance);
     }
@@ -345,7 +361,7 @@ public final class PathRefiner {
     for (int i = 1; i < trace.size() && trace.get(i - 1)[0] < time; i++) {
       rotation += Math.abs(wrapAngle(trace.get(i)[3] - trace.get(i - 1)[3]));
     }
-    return new Record(refined, time + ROTATION_COST * rotation, time, physical, keepsBuffer);
+    return new Record(refined, time + ROTATION_COST * rotation, time, keepsBuffer);
   }
 
   private boolean arrived(double[] sample) {
@@ -403,22 +419,6 @@ public final class PathRefiner {
       if (next.length > 4) {
         next[2] += moveX;
         next[3] += moveY;
-      }
-    }
-    return legs;
-  }
-
-  private static double[][] controls(Path path) {
-    List<PathSegment> segments = path.getSegments();
-    double[][] legs = new double[segments.size()][];
-    for (int i = 0; i < legs.length; i++) {
-      Curve curve = segments.get(i).curve;
-      List<Vector2D> points = curve instanceof BezierCurve
-        ? ((BezierCurve) curve).getControlPoints() : Arrays.asList(curve.startPoint(), curve.endPoint());
-      legs[i] = new double[2 * points.size()];
-      for (int j = 0; j < points.size(); j++) {
-        legs[i][2 * j] = points.get(j).x();
-        legs[i][2 * j + 1] = points.get(j).y();
       }
     }
     return legs;

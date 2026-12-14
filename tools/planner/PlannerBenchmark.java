@@ -7,6 +7,7 @@ import com.skeletonarmy.marrow.zones.Zone;
 
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.SimRobot;
+import org.firstinspires.ftc.teamcode.auto.vis.sim.SimResult;
 import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
@@ -44,27 +45,13 @@ public final class PlannerBenchmark {
       obstacles.add(new PolygonZone(new Point(68, 70), 2, 140));
     }
     System.out.println(name + " " + start + " -> " + end);
-    for (boolean grid : new boolean[] {false, true}) {
-      PathRefiner refiner = new PathRefiner(start, end, obstacles);
-      long before = System.nanoTime();
-      PathRefiner.Record best = grid ? refiner.optimizeGrid() : refiner.optimizeWeaver();
-      double ms = (System.nanoTime() - before) / 1e6;
-      String planner = grid ? "Pose A*" : "Weaver";
-      report(name, planner, "Raw", refiner.raw, start, end, obstacles, ms, refiner.trials());
-      report(name, planner, "Optimized", best, start, end, obstacles, ms, refiner.trials());
-      if (refiner.raw != null && refiner.raw.valid() && (!best.valid() || best.score > refiner.raw.score + 1e-8)) {
-        throw new AssertionError("Regression on " + name + " for " + planner);
-      }
+    long before = System.nanoTime();
+    RefinedPath result = PathRefiner.refine(start, end, obstacles);
+    double ms = (System.nanoTime() - before) / 1e6;
+    if (result.kind == RefinedPath.Kind.FALLBACK || result.kind == RefinedPath.Kind.WEAVER) {
+      throw new AssertionError("Expected standalone A* for " + name);
     }
-  }
-
-  private static void report(String name, String planner, String stage, PathRefiner.Record result, Pose start,
-                             Pose end, List<Zone> obstacles, double ms, int trials) {
-    if (result == null) {
-      System.out.printf("RESULT,%s,%s,%s,no path,,,,%.1f,%d%n", name, planner, stage, ms, trials);
-      return;
-    }
-    String encoded = result.path.encode();
+    String encoded = result.encode();
     RefinedPath replay = RefinedPath.decode(encoded);
     if (!encoded.equals(replay.encode())) throw new AssertionError("Cache mismatch: " + name);
     PathSimulator sim = new PathSimulator(SimRobot.create(Constants.foresightConfig));
@@ -72,20 +59,21 @@ public final class PlannerBenchmark {
     boolean outside = false;
     StringBuilder trace = new StringBuilder("TRACE");
     int index = 0;
-    for (double[] row : sim.simulate(start, Collections.singletonList(replay.toPath(start, end, obstacles))).samples()) {
+    SimResult simulation = sim.simulate(start, Collections.singletonList(replay.toPath(start, end, obstacles)));
+    for (double[] row : simulation.samples()) {
       if (index++ % 5 == 0) trace.append(String.format(",%.2f,%.2f,%.3f", row[1], row[2], row[3]));
       outside |= WeaverConfig.outsideField(row[1], row[2], row[3]);
       PolygonZone robot = new PolygonZone(new Point(row[1], row[2]), WeaverConfig.PATH_CONFIG.getRobotWidth(),
         WeaverConfig.PATH_CONFIG.getRobotHeight(), row[3]);
       for (Zone z : obstacles) min = Math.min(min, robot.distanceTo(z));
     }
-    if (result.valid() && (outside || min < WeaverConfig.PATH_CONFIG.getClearance())) {
-      throw new AssertionError("Replay failed: " + name);
+    if (outside || min < WeaverConfig.PATH_CONFIG.getClearance() || !simulation.warnings().isEmpty()
+        || simulation.endPositionError() > 1 || Math.abs(simulation.endHeadingError()) > Math.toRadians(2)) {
+      throw new AssertionError("Replay failed: " + name + ", outside=" + outside + ", gap=" + min
+        + ", warnings=" + simulation.warnings());
     }
-    String status = outside ? "wall" : min == 0 ? "collision" : !Double.isFinite(result.time) ? "miss"
-      : result.valid() ? "pass" : min < WeaverConfig.PATH_CONFIG.getClearance() ? "buffer" : "plan";
-    System.out.printf("RESULT,%s,%s,%s,%s,%.2f,%.3f,%.5f,%.1f,%d%n",
-      name, planner, stage, status, result.time, min, result.score, ms, trials);
+    System.out.printf("RESULT,%s,Pose A*,%.1f,%.2f,%.3f,%.1f%n",
+      name, WeaverConfig.PATH_CONFIG.getClearance(), simulation.duration(), min, ms);
     System.out.println(trace);
   }
 }

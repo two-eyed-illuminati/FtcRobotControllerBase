@@ -97,15 +97,6 @@ public final class RefinedPath {
       .build());
   }
 
-  /** Default Weaver route that may arrive at any heading. */
-  static Path freeWeaverPath(Pose start, Pose end, List<Zone> obstacles) {
-    return PedroPathingConverter.toPath(Weaver.builder()
-      .start(PedroPathingConverter.toPoint(start))
-      .end(PedroPathingConverter.toPoint(end), HeadingPolicy.FREE)
-      .obstacles(obstacles)
-      .build());
-  }
-
   /**
    * Heading blends from the start heading toward a target (a fixed turn, or the path tangent plus offsets)
    * on a time share between turnStart and turnEnd, then holds from progress {@code freeze}
@@ -131,7 +122,9 @@ public final class RefinedPath {
       paths[i] = new AtomicPath(curve).heading((ignored, t) -> {
         double progress = (before + curve.length() * curve.pathCompletion(t)) / length;
         double frozen = Math.min(freeze, progress);
-        double weight = smoothStep((lookup(timeShare, frozen) - turnStart) / Math.max(1e-6, turnEnd - turnStart));
+        double weight = turnStart == 0 && turnEnd == 0
+          ? 1.0
+          : smoothStep((lookup(timeShare, frozen) - turnStart) / Math.max(1e-6, turnEnd - turnStart));
         double knot = frozen * 3;
         int left = Math.min(2, (int) knot);
         double offset = offsets[left] + smoothStep(knot - left) * (offsets[left + 1] - offsets[left]);
