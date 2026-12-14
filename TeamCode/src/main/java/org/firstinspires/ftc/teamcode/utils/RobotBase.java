@@ -144,7 +144,9 @@ public class RobotBase{
 
   public static void finishLoop() {
     telemetry.update();
+    if (runLog != null) runLog.sampleIvy(true);
     Scheduler.execute();
+    if (runLog != null) runLog.sampleIvy(false);
     if (runLog != null) runLog.sampleMechanisms();
   }
 

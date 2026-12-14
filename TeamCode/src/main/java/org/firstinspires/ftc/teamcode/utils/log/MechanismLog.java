@@ -11,12 +11,14 @@ import org.firstinspires.ftc.teamcode.utils.mechanism.ServoMechanism;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 final class MechanismLog {
+  final Map<Object, String> names = new IdentityHashMap<>();
   final Map<String, String> configuration = new LinkedHashMap<>();
   private final List<Channel> channels = new ArrayList<>();
   private final Map<String, String> values = new LinkedHashMap<>();
@@ -33,6 +35,7 @@ final class MechanismLog {
           continue;
         }
         channels.add(new Channel("mechanism." + field.getName() + ".", mechanism));
+        names.put(mechanism, "mechanism." + field.getName());
       } catch (IllegalAccessException | RuntimeException e) {
         warn.accept("Cannot bind " + field.getName() + ": " + e);
       }

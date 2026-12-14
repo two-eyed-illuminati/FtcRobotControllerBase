@@ -47,6 +47,10 @@ public final class RunLog {
   private MechanismLog mechanisms;
   private int mechanismSamples;
   private long mechanismNanos;
+  private IvyLog ivy;
+  private int ivySnapshots;
+  private long ivyNanos;
+  private long ivyBytes;
   private double lastFlushSeconds;
 
   public static RunLog open(String name) {
@@ -108,6 +112,32 @@ public final class RunLog {
     mechanisms = new MechanismLog(robot, message -> RobotLog.ww(TAG, "%s", message));
     RobotLog.ii(TAG, "mechanisms after scheduler, every loop: %s", mechanisms.configuration);
     if (!mechanisms.configuration.isEmpty()) telemetry(mechanisms.configuration);
+    try {
+      ivy = new IvyLog(mechanisms.names, message -> RobotLog.ww(TAG, "%s", message));
+      RobotLog.ii(TAG, "Ivy 1.1.1 snapshots before and after execute, changes only");
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      RobotLog.ee(TAG, e, "Ivy reflection unavailable, skipping scheduler telemetry");
+    }
+  }
+
+  public void sampleIvy(boolean before) {
+    if (out == null || ivy == null) return;
+    long start = System.nanoTime();
+    try {
+      Map<String, String> changes = ivy.capture(before);
+      writeIvy(changes, (start - startNanos) / 1e9);
+      ivySnapshots++;
+    } catch (IllegalAccessException | RuntimeException e) {
+      ivy = null;
+      RobotLog.ee(TAG, e, "Ivy snapshot failed, disabling Ivy logging for this run");
+    } finally {
+      ivyNanos += System.nanoTime() - start;
+    }
+  }
+
+  private void writeIvy(Map<String, String> changes, double t) {
+    if (changes.isEmpty()) return;
+    ivyBytes += telemetry(changes, t).getBytes(StandardCharsets.UTF_8).length + 1;
   }
 
   public void sampleMechanisms() {
@@ -122,8 +152,8 @@ public final class RunLog {
     telemetry(changed, seconds());
   }
 
-  private void telemetry(Map<String, String> changed, double t) {
-    if (out == null) return;
+  private String telemetry(Map<String, String> changed, double t) {
+    if (out == null) return "";
     StringBuilder line = new StringBuilder("{\"t\":").append(number(t)).append(",\"tel\":{");
     boolean first = true;
     for (Map.Entry<String, String> entry : changed.entrySet()) {
@@ -131,12 +161,22 @@ public final class RunLog {
       first = false;
       line.append(quote(entry.getKey())).append(':').append(quote(entry.getValue()));
     }
-    append(line.append("}}").toString(), t);
+    String text = line.append("}}").toString();
+    append(text, t);
     telemetryLines++;
+    return text;
   }
 
   public void close() {
     if (out == null) return;
+    if (ivy != null) {
+      writeIvy(ivy.stop(), seconds());
+      if (out == null) return;
+    }
+    if (ivySnapshots > 0) {
+      RobotLog.ii(TAG, "%d Ivy snapshots, %d bytes, %.3f ms average including write",
+          ivySnapshots, ivyBytes, ivyNanos / 1e6 / ivySnapshots);
+    }
     if (rows > 0) {
       RobotLog.ii(TAG, "%d Pedro debug changes, %.3f ms average per sample including write",
           pedroChanges, pedroNanos / 1e6 / rows);
