@@ -2,7 +2,9 @@ package org.firstinspires.ftc.teamcode.auto.vis.sim;
 
 import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.drivetrain.DrivePowers;
+import com.pedropathing.drivetrain.Drivetrain;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.localization.MotionState;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathSegment;
@@ -35,11 +37,21 @@ public final class PathSimulator {
 
   /** pauses.get(i) seconds pass, with the follower holding, before path i starts; trailingPause passes after the last path. */
   public SimResult simulate(Pose start, List<Path> paths, List<Double> pauses, double trailingPause) {
+    return simulate(start, paths, pauses, trailingPause, false);
+  }
+
+  /** Include motion after Pedro finishes so the planner can check overshoot and clearance. */
+  public SimResult simulateThroughSettling(Pose start, Path path) {
+    return simulate(start, Collections.singletonList(path), Collections.singletonList(0.0), 0, true);
+  }
+
+  private SimResult simulate(Pose start, List<Path> paths, List<Double> pauses, double trailingPause,
+                             boolean throughSettling) {
     SimResult result = new SimResult(CONTROL_DT, robot.assumptions);
 
     SimPhysics physics = new SimPhysics(robot.forward, robot.strafe, robot.turn);
     SimDrivetrain drivetrain = new SimDrivetrain();
-    Foresight foresight = new Foresight(robot.config);
+    SimForesight foresight = new SimForesight(robot);
     Follower follower = new Follower(new SimLocalizer(physics), drivetrain, foresight);
     follower.setPose(start);
 
@@ -72,8 +84,22 @@ public final class PathSimulator {
       result.event("pathEnd", state.time(), group, state.lastSegment(), physics.worldSpeed());
     }
 
-    state.pass(trailingPause);
+    if (paths.isEmpty()) {
+      state.pass(trailingPause);
+      return result.finish(state.time(), physics, paths, start);
+    }
     double settleStart = state.time();
+    while (follower.isBusy() && state.time() - settleStart < MAX_SETTLE_SECONDS) state.tick();
+    if (follower.isBusy()) {
+      result.warn("Pedro was still busy after " + MAX_SETTLE_SECONDS + " s of final hold.");
+      return result.finish(state.time(), physics, paths, start);
+    }
+    result.event(foresight.timedOut ? "timeout" : "done", state.time(), paths.size() - 1,
+        state.lastSegment(), physics.worldSpeed());
+    if (!throughSettling) {
+      state.pass(trailingPause - (state.time() - settleStart));
+      return result.finish(state.time(), physics, paths, start);
+    }
     while (!state.settled() && state.time() - settleStart < MAX_SETTLE_SECONDS) state.tick();
     if (!state.settled()) {
       result.warn("The robot was still moving " + MAX_SETTLE_SECONDS
@@ -81,6 +107,34 @@ public final class PathSimulator {
     }
     result.event("stop", state.time(), paths.size() - 1, state.lastSegment(), physics.worldSpeed());
     return result.finish(state.time(), physics, paths, start);
+  }
+
+  // Pedro starts its wall-clock timeout on the first hold update. Use the simulation clock instead.
+  private static final class SimForesight extends Foresight {
+    private int holdTicks;
+    private boolean timedOut;
+
+    SimForesight(SimRobot robot) {
+      super(robot.config);
+    }
+
+    @Override public void reset() {
+      super.reset();
+      holdTicks = 0;
+      timedOut = false;
+    }
+
+    @Override public DrivePowers calculateHold(Drivetrain drivetrain, Pose target, MotionState motion,
+                                               boolean scale, double dt) {
+      DrivePowers powers = super.calculateHold(drivetrain, target, motion, scale, dt);
+      holdTicks++;
+      return powers;
+    }
+
+    @Override public boolean timeoutCondition() {
+      timedOut = holdTicks * (CONTROL_DT * 1000) > config.timeoutConstraint.get();
+      return timedOut;
+    }
   }
 
   private static final class State {

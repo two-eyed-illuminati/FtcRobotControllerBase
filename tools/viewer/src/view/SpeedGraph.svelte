@@ -18,6 +18,8 @@
     pathStart: "Next path starts",
     pathEnd: "Path end reached",
     stop: "Stopped",
+    done: "Pedro finished",
+    timeout: "Pedro hold timeout",
   } as const;
 
   let top = $derived(
@@ -134,7 +136,10 @@
   {#each markers as marker, index (index)}
     <span
       class={[
-        "pointer-events-none absolute top-0.5 -translate-x-1/2 rounded px-1 text-[10px] leading-4",
+        "pointer-events-none absolute rounded px-1 text-[10px] leading-4",
+        marker.type === "done" || marker.type === "timeout"
+          ? "top-5 -translate-x-full"
+          : "top-0.5 -translate-x-1/2",
         marker.type === "join"
           ? "bg-warning text-black"
           : "bg-body/30 text-heading",
@@ -146,9 +151,9 @@
         ? "join"
         : marker.type === "pathEnd"
           ? "end"
-          : marker.type === "stop"
-            ? "stop"
-            : "next"}
+          : marker.type === "pathStart"
+            ? "next"
+            : marker.type}
       {marker.speed.toFixed(0)}
     </span>
   {/each}

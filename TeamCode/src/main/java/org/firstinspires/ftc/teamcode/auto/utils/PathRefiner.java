@@ -12,7 +12,6 @@ import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 import org.firstinspires.ftc.teamcode.utils.pedro.Constants;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -20,11 +19,12 @@ import java.util.Set;
 
 /**
  * Build-time refinement of a single pose A* route.
- * Try curve fits and heading plans, then search locally
- * around the best one. Score is simulated arrival time + ROTATION_COST * turned radians,
- * and refinements must fit inside the field with the configured obstacle clearance.
+ * Use stable arrival to guide the local heading search, then rank all valid paths
+ * by Pedro completion time. Both the planned curve and simulated motion must clear obstacles.
  */
 public final class PathRefiner {
+  private static final int GEOMETRY_TRIALS = 100;
+  private static final int FAST_GEOMETRY_TRIALS = 30;
   private static final int TRIAL_LIMIT = 200;
   private static final double[] COARSE_STEP_SCALES = {1, 0.5};
   private static final double FINE_STEP_SCALE = 0.25;
@@ -61,8 +61,9 @@ public final class PathRefiner {
     }
 
     String key() {
+      boolean turning = followTangent || turn != 0;
       return String.format(Locale.ROOT, "%d %b %b %.6f %.6f %.6f %.6f %s %s", curve, followTangent, reverse,
-        turn, turnStart, turnEnd, freeze, Arrays.toString(offsets), Arrays.toString(shifts));
+        turn, turning ? turnStart : 0, turning ? turnEnd : 0, freeze, Arrays.toString(offsets), Arrays.toString(shifts));
     }
   }
 
@@ -103,15 +104,23 @@ public final class PathRefiner {
   }
 
   public static RefinedPath refine(Pose start, Pose end, List<Zone> obstacles) {
+    return refine(start, end, obstacles, GEOMETRY_TRIALS);
+  }
+
+  public static RefinedPath refineFast(Pose start, Pose end, List<Zone> obstacles) {
+    return refine(start, end, obstacles, FAST_GEOMETRY_TRIALS);
+  }
+
+  private static RefinedPath refine(Pose start, Pose end, List<Zone> obstacles, int geometryTrials) {
     if (Math.hypot(end.x() - start.x(), end.y() - start.y()) <= GOAL_RADIUS) {
       System.out.println("  " + start + " -> " + end + ": already at the goal, driving a line");
       return RefinedPath.line();
     }
-    System.out.printf(Locale.ROOT, "  %s -> %s: Pose A*, clearance %.2f, up to %d trials%n",
-      start, end, WeaverConfig.PATH_CONFIG.getClearance(), TRIAL_LIMIT);
+    System.out.printf(Locale.ROOT, "  %s -> %s: Pose A*, clearance %.2f, up to %d heading/fit + %d geometry trials%n",
+      start, end, WeaverConfig.PATH_CONFIG.getClearance(), TRIAL_LIMIT, geometryTrials);
     PathRefiner planner = new PathRefiner(start, end, obstacles);
     try {
-      planner.searchGrid();
+      planner.searchGrid(geometryTrials);
     } catch (IllegalArgumentException error) {
       System.out.println("  Pose A* rejected the geometry: " + error.getMessage());
     }
@@ -120,7 +129,7 @@ public final class PathRefiner {
     return RefinedPath.fallback();
   }
 
-  private void searchGrid() {
+  private void searchGrid(int geometryTrials) {
     PoseAStar planner = new PoseAStar(end, obstacles);
     List<Pose> route = planner.search(start);
     if (route.isEmpty()) {
@@ -135,6 +144,11 @@ public final class PathRefiner {
     search();
     if (tried < TRIAL_LIMIT) exploreFits(planner, route);
     tryCubicBends();
+    int before = tried;
+    if (best.valid() && best.path.kind == RefinedPath.Kind.REFINED) {
+      new CurveSearch(best.path.legs, geometryTrials).search();
+    }
+    System.out.printf(Locale.ROOT, "  Geometry: %d trials, %d segments%n", tried - before, best.path.legs.length);
     System.out.printf(Locale.ROOT, "  Pose A*: %.2f s -> %.2f s (%s, %d trials, valid=%b)%n",
       raw.time, best.time, bestChange, tried, best.valid());
   }
@@ -319,12 +333,16 @@ public final class PathRefiner {
       System.out.println("  Skipping " + change + ": " + error.getMessage());
       return;
     }
-    boolean valid = record.valid();
-    if (valid && record.score < centerScore - 1e-8) {
+    if (record.keepsBuffer && record.score < centerScore - 1e-8) {
       center = settings;
       centerScore = record.score;
     }
-    if (valid && (!best.valid() || record.score < best.score - 1e-8)) {
+    consider(record, change);
+  }
+
+  private void consider(Record record, String change) {
+    if (record.valid() && (!best.valid() || record.time < best.time
+        || (record.time == best.time && record.score < best.score - 1e-8))) {
       best = record;
       bestChange = change;
     }
@@ -334,7 +352,7 @@ public final class PathRefiner {
     // Check the rounded geometry the hub receives, including tight clearances.
     refined = RefinedPath.decode(refined.encode());
     Path path = refined.toPath(start, end, obstacles);
-    SimResult simulation = simulator.simulate(start, Collections.singletonList(path));
+    SimResult simulation = simulator.simulateThroughSettling(start, path);
     List<double[]> trace = simulation.samples();
 
     int lastOutside = -1;
@@ -344,6 +362,22 @@ public final class PathRefiner {
     double time = simulation.warnings().isEmpty() && lastOutside < trace.size() - 1
       ? trace.get(lastOutside + 1)[0] : Double.POSITIVE_INFINITY;
 
+    double finish = Double.POSITIVE_INFINITY;
+    for (SimResult.Event event : simulation.events()) {
+      if (event.type.equals("done") || event.type.equals("timeout")) finish = event.time;
+    }
+    // A hold timeout can occur far from the target. Require stable arrival by completion.
+    if (time > finish || simulation.endPositionError() > GOAL_RADIUS
+        || simulation.endHeadingError() > HEADING_TOLERANCE) finish = Double.POSITIVE_INFINITY;
+    double rotation = 0;
+    for (int i = 1; i < trace.size() && trace.get(i - 1)[0] < time; i++) {
+      rotation += Math.abs(wrapAngle(trace.get(i)[3] - trace.get(i - 1)[3]));
+    }
+    double score = time + ROTATION_COST * rotation;
+    // Skip expensive footprint checks only when neither search can use this trial.
+    if (!Double.isFinite(score) || (best != null && best.valid() && finish > best.time && score >= centerScore)) {
+      return new Record(refined, score, finish, false);
+    }
     boolean keepsBuffer = !trace.isEmpty();
     for (int i = 0; keepsBuffer && i < trace.size(); i++) {
       keepsBuffer = clear(trace.get(i)[1], trace.get(i)[2], trace.get(i)[3], clearance);
@@ -357,11 +391,126 @@ public final class PathRefiner {
       }
     }
 
-    double rotation = 0;
-    for (int i = 1; i < trace.size() && trace.get(i - 1)[0] < time; i++) {
-      rotation += Math.abs(wrapAngle(trace.get(i)[3] - trace.get(i - 1)[3]));
+    return new Record(refined, score, finish, keepsBuffer);
+  }
+
+  private final class CurveSearch {
+    private final double[][] source;
+    private final int limit;
+
+    CurveSearch(double[][] source, int budget) {
+      this.source = source;
+      limit = tried + budget;
     }
-    return new Record(refined, time + ROTATION_COST * rotation, time, keepsBuffer);
+
+    void search() {
+      tryStraightMiddle();
+      for (int i = 0; i + 1 < source.length && tried < limit; i++) {
+        double[] a = source[i], b = source[i + 1];
+        int last = b.length - 2;
+        double[][] merged = new double[source.length - 1][];
+        System.arraycopy(source, 0, merged, 0, i);
+        System.arraycopy(source, i + 2, merged, i + 1, source.length - i - 2);
+        merged[i] = new double[] {a[0], a[1], a[2], a[3], b[last - 2], b[last - 1], b[last], b[last + 1]};
+        tryShape(merged, "Merge bends");
+        merged[i] = new double[] {a[0], a[1], b[last], b[last + 1]};
+        tryShape(merged, "Remove bend");
+      }
+      for (double step : new double[] {5, 2, 0.75}) {
+        for (int i = 0; i < best.path.legs.length && tried < limit; i++) {
+          for (int side : new int[] {0, 1}) {
+            for (int sign : new int[] {-1, 1}) {
+              moveJoin(i, side, sign * step);
+              bend(i, side, sign * step, false);
+              bend(i, side, sign * step, true);
+            }
+          }
+        }
+      }
+    }
+
+    // Replace both approaches to a long, nearly axis-aligned straight with tangent cubics.
+    private void tryStraightMiddle() {
+      for (int i = 1; i + 1 < source.length && tried < limit; i++) {
+        double[] line = source[i];
+        if (line.length != 4) continue;
+        boolean vertical = Math.abs(line[3] - line[1]) > Math.abs(line[2] - line[0]);
+        int u = vertical ? 1 : 0, v = 1 - u;
+        double length = line[u + 2] - line[u];
+        if (Math.abs(length) < 18 || Math.abs(line[v + 2] - line[v]) > 0.15 * Math.abs(length)) continue;
+        double[] from = {start.x(), start.y()}, to = {end.x(), end.y()};
+        for (double shift : new double[] {0, -1.5, 1.5, -3, 3}) {
+          double cross = (line[v] + line[v + 2]) / 2 + shift;
+          for (double entry : new double[] {0.75, 1}) {
+            for (double exit : new double[] {0.65, 1}) {
+              double[] a = from.clone(), b = to.clone();
+              a[u] += entry * (line[u] - from[u]);
+              b[u] += exit * (line[u + 2] - to[u]);
+              a[v] = b[v] = cross;
+              if ((b[u] - a[u]) * length <= 0) continue;
+              tryShape(new double[][] {approach(from, a, u, false),
+                {a[0], a[1], b[0], b[1]}, approach(to, b, u, true)}, "Straight middle");
+            }
+          }
+        }
+      }
+    }
+
+    private double[] approach(double[] end, double[] join, int axis, boolean reverse) {
+      double[] handle = end.clone(), tangent = join.clone();
+      handle[axis] += (join[axis] - end[axis]) * 0.3;
+      handle[1 - axis] += (join[1 - axis] - end[1 - axis]) * 0.65;
+      tangent[axis] += (end[axis] - join[axis]) * 0.25;
+      return reverse
+        ? new double[] {join[0], join[1], tangent[0], tangent[1], handle[0], handle[1], end[0], end[1]}
+        : new double[] {end[0], end[1], handle[0], handle[1], tangent[0], tangent[1], join[0], join[1]};
+    }
+
+    private void moveJoin(int i, int side, double step) {
+      double[][] legs = best.path.legs.clone();
+      int neighbor = i + (side == 0 ? -1 : 1);
+      if (legs[i].length != 4 || neighbor < 0 || neighbor >= legs.length) return;
+      double[] line = legs[i] = legs[i].clone();
+      double[] curve = legs[neighbor] = legs[neighbor].clone();
+      double length = Math.hypot(line[2] - line[0], line[3] - line[1]);
+      if (length < Math.abs(step) + 1) return;
+      for (int axis = 0; axis < 2; axis++) {
+        double shift = step * (line[2 + axis] - line[axis]) / length;
+        line[2 * side + axis] += shift;
+        int join = (side == 0 ? curve.length - 2 : 0) + axis;
+        curve[join] += shift;
+        if (curve.length > 4) curve[join + (side == 0 ? -2 : 2)] += shift;
+      }
+      tryShape(legs, "Slide join");
+    }
+
+    private void bend(int i, int side, double step, boolean sideways) {
+      double[][] legs = best.path.legs.clone();
+      if (legs[i].length == 4) return;
+      double[] curve = legs[i] = legs[i].clone();
+      int end = side == 0 ? 0 : curve.length - 2;
+      int handle = end + (side == 0 ? 2 : -2);
+      double x = curve[handle] - curve[end], y = curve[handle + 1] - curve[end + 1];
+      double length = Math.hypot(x, y);
+      if (length < 0.1 || (!sideways && length + step < 0.5)) return;
+      curve[handle] += step * (sideways ? -y : x) / length;
+      curve[handle + 1] += step * (sideways ? x : y) / length;
+      tryShape(legs, sideways ? "Bend handle" : "Scale tangent");
+    }
+
+    private void tryShape(double[][] legs, String change) {
+      if (tried >= limit) return;
+      RefinedPath base = best.path;
+      RefinedPath trial = new RefinedPath(base.kind, base.reverse, base.followTangent, base.turn,
+        base.turnStart, base.turnEnd, base.freeze, base.offsets, legs);
+      if (!visited.add(trial.encode())) return;
+      tried++;
+      try {
+        consider(measure(trial), change);
+      } catch (IllegalArgumentException error) {
+        System.out.println("  Skipping " + change + ": " + error.getMessage());
+      }
+    }
   }
 
   private boolean arrived(double[] sample) {

@@ -40,6 +40,29 @@ public final class SimCheck {
         curve(a, new Pose(40, 30, 0), bend).linear(a, bend), seg(bend, c)));
     check(robot, args, "separate", "two separate paths", a, seg(a, b), seg(b, c));
     check(robot, args, "single-line", "one 96 in line (no join)", a, seg(a, c));
+    checkFinalHold(robot, a, c);
+  }
+
+  private static void checkFinalHold(SimRobot robot, Pose start, Pose end) {
+    PathSimulator simulator = new PathSimulator(robot);
+    SimResult result = simulator.simulate(start, Arrays.asList(seg(start, end)));
+    List<SimResult.Event> events = result.events();
+    SimResult.Event finish = events.get(events.size() - 1);
+    double pathEnd = events.get(events.size() - 2).time;
+    double timeout = robot.config.timeoutConstraint.get() / 1000;
+    double hold = finish.time - pathEnd;
+    if (!result.warnings().isEmpty() || !events.get(events.size() - 2).type.equals("pathEnd")
+        || !(finish.type.equals("done") || finish.type.equals("timeout"))
+        || hold < 0 || hold > timeout + 3 * PathSimulator.CONTROL_DT
+        || (finish.type.equals("timeout") && hold < timeout)) {
+      throw new AssertionError("Unexpected final hold: " + finish.type + " after " + hold + " s, " + result.warnings());
+    }
+    double pause = timeout + 0.5;
+    SimResult paused = simulator.simulate(start, Arrays.asList(seg(start, end)), Arrays.asList(0.0), pause);
+    if (Math.abs(paused.duration() - pathEnd - pause) > PathSimulator.CONTROL_DT) {
+      throw new AssertionError("Final hold must overlap the trailing pause, duration=" + paused.duration());
+    }
+    System.out.printf("Pedro %s after %.2f s of hold (timeout %.3f s)%n", finish.type, hold, timeout);
   }
 
   private static Path seg(Pose from, Pose to) {

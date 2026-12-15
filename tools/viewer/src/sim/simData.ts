@@ -19,7 +19,7 @@ export const SAMPLE_COLUMNS = [
 export type SampleColumn = (typeof SAMPLE_COLUMNS)[number];
 
 export interface SimEvent {
-  type: "pathStart" | "join" | "pathEnd" | "stop";
+  type: "pathStart" | "join" | "pathEnd" | "stop" | "done" | "timeout";
   t: number;
   group: number;
   segment: number;

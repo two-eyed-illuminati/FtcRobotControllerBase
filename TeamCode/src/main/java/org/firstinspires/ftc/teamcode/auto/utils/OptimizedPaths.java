@@ -95,7 +95,7 @@ public final class OptimizedPaths {
   }
 
   private static String key(Pose start, Pose end, List<Zone> extraObstacles) {
-    StringBuilder key = new StringBuilder(String.format(Locale.ROOT, "pose-astar-v2|%s|%.2f,%.2f,%.4f>%.2f,%.2f,%.4f",
+    StringBuilder key = new StringBuilder(String.format(Locale.ROOT, "pose-astar-v3|%s|%.2f,%.2f,%.4f>%.2f,%.2f,%.4f",
       WeaverConfig.PATH_CONFIG,
       start.x(), start.y(), start.heading(), end.x(), end.y(), end.heading()));
     for (Zone obstacle : extraObstacles) key.append('|').append(shape(obstacle));
