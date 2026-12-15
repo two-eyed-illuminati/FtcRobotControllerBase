@@ -64,6 +64,16 @@ public class MotorMechanism extends Mechanism implements VoltageDriven{
         }
     }
 
+    //Follows a moving target; without a custom controller the rate is ignored
+    public void track(double pos, double rate){
+        if(!usingCustomController) {
+            setPos(pos);
+            return;
+        }
+        targetPos = Clamp.clamp(pos, minPos, maxPos);
+        setVolts(controller.positionVolts(getPos(), getVel(), targetPos, targetPos == pos ? rate : 0));
+    }
+
     @Override
     public void setVolts(double volts){
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);

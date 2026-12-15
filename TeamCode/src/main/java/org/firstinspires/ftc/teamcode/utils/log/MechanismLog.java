@@ -81,6 +81,7 @@ final class MechanismLog {
         configuration.put(prefix + "kV", String.valueOf(controller.kV));
         configuration.put(prefix + "kP", String.valueOf(controller.kP));
         configuration.put(prefix + "kD", String.valueOf(controller.kD));
+        configuration.put(prefix + "kA", String.valueOf(controller.kA));
       }
     }
 

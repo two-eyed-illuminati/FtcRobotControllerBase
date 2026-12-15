@@ -33,7 +33,7 @@ public class TuneResult {
   public double holdTarget;
 
   public String snippet() {
-    return String.format(Locale.US, "new Controller(%.4g, %.4g, %.4g, %.4g)", kS, kV, kP, kD);
+    return String.format(Locale.US, "new Controller(%.4g, %.4g, %.4g, %.4g, %.4g)", kS, kV, kP, kD, kA);
   }
 
   public String summary() {

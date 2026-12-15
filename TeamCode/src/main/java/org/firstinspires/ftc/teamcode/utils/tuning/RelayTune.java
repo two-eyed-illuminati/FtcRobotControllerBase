@@ -99,8 +99,27 @@ public class RelayTune implements Stage {
     ctx.log("relay: Pu=%.3fs Ku=%.4g phase=%.0fdeg amplitude=%.3g cycles=%d samples=%d duration=%.2fs",
         relay.pu, r.ku, relay.phaseDeg(), relay.amplitude, relay.cycles, samples.size, elapsed);
     computeGains();
+    if (position) identifyPlant();
     r.holdTarget = center;
     return true;
+  }
+
+  //The motor is stopped first because the fit takes longer than a normal loop
+  private void identifyPlant() {
+    volts = 0;
+    ctx.io.setVolts(0);
+    TuneResult r = ctx.result;
+    TuneMath.Plant plant = TuneMath.plantFit(samples, r.kS, relay, TuneConfig.plantFitSeconds);
+    r.kV = plant.kV;
+    r.kA = plant.kA;
+    r.tau = plant.kA / plant.kV;
+    r.td = plant.td;
+    double fitError = plant.rmse / relay.amplitude;
+    ctx.log("plant: kS=%.4g kV=%.4g kA=%.4g tau=%.3gs Td=%.3gs rmse=%.3g (%.1f%% of amplitude)",
+        r.kS, r.kV, r.kA, r.tau, r.td, plant.rmse, 100 * fitError);
+    if (fitError > TuneConfig.plantFitWarnError) {
+      ctx.log("WARNING plant fit is poor; do not trust kV, kA, Td. Check for tight spots, wire drag or backlash");
+    }
   }
 
   private void computeGains() {

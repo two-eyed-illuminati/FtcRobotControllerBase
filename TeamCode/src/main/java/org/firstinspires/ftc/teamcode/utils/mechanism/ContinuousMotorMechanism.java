@@ -36,6 +36,11 @@ public class ContinuousMotorMechanism extends Mechanism implements VoltageDriven
     }
 
     public void setVel(double vel) {
+        track(vel, 0);
+    }
+
+    //Follows a moving target; without a custom controller the accel is ignored
+    public void track(double vel, double accel) {
         targetVel = Clamp.clamp(vel, minPos, maxPos);
         targetPos = targetVel;
         if(!usingCustomController) {
@@ -43,7 +48,7 @@ public class ContinuousMotorMechanism extends Mechanism implements VoltageDriven
             motor.setVelocity(targetVel / posPerEncoderTick);
         }
         else{
-            setVolts(controller.velocityVolts(getVel(), targetVel));
+            setVolts(controller.velocityVolts(getVel(), targetVel, targetVel == vel ? accel : 0));
         }
     }
 

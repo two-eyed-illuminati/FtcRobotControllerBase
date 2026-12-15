@@ -62,6 +62,8 @@ public class TuneRunner {
       ctx.log("paste into Robot.java: %s", ctx.result.snippet());
     }
     current().start(ctx);
+    //A stage may finish with a long computation (at 0 V), which is not a loop stall
+    guard = new SafetyGuard(ctx);
   }
 
   public void stop(String reason) {

@@ -42,6 +42,10 @@ public class TuneConfig {
   public static double spinUpTimeoutSeconds = 4;
   public static double relayRoomFraction = 0.03;
 
+  //Position plant fit (kV, kA, Td) on the relay samples
+  public static double plantFitSeconds = 6;
+  public static double plantFitWarnError = 0.05;
+
   //Gain rules (see the plan page, "Relay tune")
   public static double rPosition = 0.9;
   public static double phaseMarginDeg = 60;

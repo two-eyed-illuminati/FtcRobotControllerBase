@@ -151,6 +151,115 @@ public final class TuneMath {
     return r;
   }
 
+  public static class Plant {
+    public double kV;
+    public double kA;
+    public double td;
+    public double rmse;
+  }
+
+  //Fits V(t - Td) = kS sign(v) + kV v + kA a by replaying the commanded volts, starting at rest
+  public static Plant plantFit(Samples s, double kS, Relay relay, double seconds) {
+    int n = 0;
+    while (n < s.size && s.t[n] - s.t[0] <= seconds) n++;
+    double[] best = null;
+    double bestError = Double.POSITIVE_INFINITY;
+    for (double tau : new double[]{0.05, 0.15}) {
+      double kV = 1 / (relay.w * Math.hypot(relay.gRe, relay.gIm) * Math.hypot(1, relay.w * tau));
+      double[][] points = new double[4][];
+      double[] errors = new double[4];
+      points[0] = new double[]{kV, kV * tau, 0.02};
+      for (int i = 0; i < 3; i++) {
+        points[i + 1] = points[0].clone();
+        points[i + 1][i] *= 1.5;
+      }
+      for (int i = 0; i < 4; i++) errors[i] = replayError(s, n, kS, points[i]);
+      int low = nelderMead(s, n, kS, points, errors);
+      if (errors[low] < bestError) {
+        bestError = errors[low];
+        best = points[low];
+      }
+    }
+    if (best == null) throw new TuneAbort("plant fit found no valid kV, kA, Td");
+    Plant plant = new Plant();
+    plant.kV = best[0];
+    plant.kA = best[1];
+    plant.td = best[2];
+    plant.rmse = Math.sqrt(bestError);
+    return plant;
+  }
+
+  //Returns the index of the best point
+  private static int nelderMead(Samples s, int n, double kS, double[][] points, double[] errors) {
+    int low = 0;
+    for (int iteration = 0; iteration < 120; iteration++) {
+      int high = 0;
+      low = 0;
+      for (int i = 1; i < 4; i++) {
+        if (errors[i] < errors[low]) low = i;
+        if (errors[i] > errors[high]) high = i;
+      }
+      if (errors[high] - errors[low] < 1e-6 * errors[low]) break;
+      double[] centre = new double[3];
+      for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) if (i != high) centre[k] += points[i][k] / 3;
+      double[] trial = along(centre, points[high], 1);
+      double error = replayError(s, n, kS, trial);
+      if (error < errors[low]) {
+        double[] further = along(centre, points[high], 2);
+        double furtherError = replayError(s, n, kS, further);
+        if (furtherError < error) {
+          trial = further;
+          error = furtherError;
+        }
+      } else if (error >= errors[high]) {
+        trial = along(centre, points[high], -0.5);
+        error = replayError(s, n, kS, trial);
+      }
+      if (error < errors[high]) {
+        points[high] = trial;
+        errors[high] = error;
+        continue;
+      }
+      for (int i = 0; i < 4; i++) {
+        if (i == low) continue;
+        points[i] = along(points[low], points[i], -0.5);
+        errors[i] = replayError(s, n, kS, points[i]);
+      }
+    }
+    for (int i = 0; i < 4; i++) if (errors[i] < errors[low]) low = i;
+    return low;
+  }
+
+  private static double[] along(double[] centre, double[] from, double scale) {
+    double[] out = new double[centre.length];
+    for (int k = 0; k < out.length; k++) out[k] = centre[k] + scale * (centre[k] - from[k]);
+    return out;
+  }
+
+  private static double replayError(Samples s, int n, double kS, double[] p) {
+    double kV = p[0], kA = p[1], td = p[2];
+    if (!(kV > 0 && kA > 0 && td >= 0 && td <= 0.15)) return Double.POSITIVE_INFINITY;
+    double x = s.y[0], v = 0, t = s.t[0], sum = 0;
+    int command = -1;
+    for (int i = 1; i < n; i++) {
+      while (t < s.t[i] - 1e-9) {
+        double h = Math.min(0.002, s.t[i] - t);
+        while (command + 1 < n && s.t[command + 1] <= t - td) command++;
+        double volts = command < 0 ? 0 : s.u[command];
+        if (v != 0 || Math.abs(volts) > kS) {
+          double steady = (volts - kS * Math.signum(v != 0 ? v : volts)) / kV;
+          double next = steady + (v - steady) * Math.exp(-h * kV / kA);
+          if (next * v < 0) next = 0;
+          x += h * (v + next) / 2;
+          v = next;
+        }
+        t += h;
+      }
+      sum += (x - s.y[i]) * (x - s.y[i]);
+    }
+    return sum / Math.max(1, n - 1);
+  }
+
   //Place the loop gain L = r * e^{j(-180 + pm)} at w: C = L / G, kP = Re C, kD = Im C / w
   public static double[] phaseMarginGains(Relay relay, double r, double phaseMarginDeg) {
     double angle = -Math.PI + Math.toRadians(phaseMarginDeg);
