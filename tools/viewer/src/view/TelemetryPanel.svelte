@@ -11,6 +11,7 @@
   import { telemetryAt, type SimData } from "../sim/simData";
   import {
     changedRecently,
+    graphWindow,
     indexTelemetry,
     mechanismGraph,
     type CommandState,
@@ -57,6 +58,9 @@
   let recentOnly = $state(false);
   let pinned = $state<string[]>([]);
   let selectedDevice = $state<Record<number, string>>({});
+  const windowOptions = [0, 2, 5, 10];
+  let windowSeconds = $state<Record<string, number>>({});
+  let scrub = $state<{ key: string; time: number } | null>(null);
   let selectedLane = $state<Record<number, string>>({});
   let body = $state<HTMLElement>();
 
@@ -161,6 +165,12 @@
   }
 </script>
 
+<svelte:window
+  onpointerup={() => (scrub = null)}
+  onpointercancel={() => (scrub = null)}
+  onblur={() => (scrub = null)}
+/>
+
 {#snippet rows(
   values: Record<string, string>,
   keys: string[],
@@ -218,17 +228,26 @@
         </button>
       {/each}
       {#if graph}
+        {@const key = `${runId}:${device.name}`}
+        {@const seconds = windowSeconds[key] ?? 0}
+        {@const range = graphWindow(
+          sim.duration,
+          scrub?.key === key ? scrub.time : playback.time,
+          seconds,
+        )}
         <div class="mx-2 my-1 flex items-center gap-1.5 text-[11px] text-body">
           <span class="w-3 border-t-2 border-primary"></span>
           {device.velocity ? "Velocity" : "Position"}
           <span class="ml-auto w-3 border-t-2 border-dashed border-body"></span>
           Target
         </div>
-        <div class="relative mx-2 mb-1 h-24 rounded-lg bg-body/8">
+        <div
+          class="relative mx-2 mb-1 h-24 rounded-lg bg-body/8 focus-within:ring-1 focus-within:ring-primary"
+        >
           <svg
-            viewBox="0 0 1000 100"
+            viewBox={range.viewBox}
             preserveAspectRatio="none"
-            class="absolute inset-0 size-full"
+            class="absolute inset-0 size-full overflow-hidden"
             aria-label={`${device.name} measured response and target`}
           >
             <path
@@ -256,19 +275,51 @@
               vector-effect="non-scaling-stroke"
             />
           </svg>
-          <span class="absolute right-1 bottom-0.5 text-[10px] text-body"
-            >{sim.duration.toFixed(1)} s</span
-          >
           <input
             type="range"
             class="absolute inset-0 size-full cursor-ew-resize opacity-0"
             aria-label="Inspect graph"
-            min="0"
-            max={sim.duration}
+            min={range.start}
+            max={range.end}
+            onpointerdown={() => (scrub = { key, time: playback.time })}
             step="0.001"
             value={playback.time}
             oninput={inspectGraph}
           />
+        </div>
+        <div class="mx-2 flex justify-between font-mono text-[10px] text-body">
+          <span>{range.start.toFixed(1)} s</span>
+          {#if playback.time <= sim.duration}
+            <span class="text-heading">{playback.time.toFixed(2)} s</span>
+          {/if}
+          <span>{range.end.toFixed(1)} s</span>
+        </div>
+        <div
+          role="group"
+          aria-label={`${device.name} graph time window`}
+          class="mx-2 my-1 grid grid-cols-4 gap-0.5 text-[11px]"
+        >
+          {#each windowOptions as option (option)}
+            <button
+              type="button"
+              aria-pressed={seconds === option}
+              title={option
+                ? `Follow playback in a ${option}-second window`
+                : "Full recording"}
+              class={[
+                "h-[22px] rounded-md",
+                seconds === option
+                  ? "bg-primary text-white"
+                  : "text-body hover:bg-body/10",
+              ]}
+              onclick={() => {
+                windowSeconds[key] = option;
+                console.info(
+                  `[viewer] graph ${key}: ${option ? option + " s" : "full recording"}`,
+                );
+              }}>{option ? option + " s" : "Full"}</button
+            >
+          {/each}
         </div>
       {/if}
       {@render rows(values, [device.error, device.prefix + "power"])}

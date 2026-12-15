@@ -144,6 +144,17 @@ export function indexTelemetry(tracks: Tracks, duration: number) {
 }
 export type TelemetryIndex = ReturnType<typeof indexTelemetry>;
 
+export function graphWindow(duration: number, time: number, seconds: number) {
+  const span = seconds > 0 ? Math.min(seconds, duration) : duration;
+  const start = Math.max(0, Math.min(time - span / 2, duration - span));
+  const end = Math.min(duration, start + span);
+  return {
+    start,
+    end,
+    viewBox: `${(1000 * start) / duration} 0 ${(1000 * span) / duration} 100`,
+  };
+}
+
 export function mechanismGraph(
   actual: TelemetryTrack | undefined,
   target: TelemetryTrack | undefined,
