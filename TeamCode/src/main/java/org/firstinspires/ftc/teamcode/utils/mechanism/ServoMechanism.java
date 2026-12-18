@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode.utils.mechanism;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.utils.Clamp;
-import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.helpers.Clamp;
+import org.firstinspires.ftc.teamcode.utils.helpers.Controller;
 
 public class ServoMechanism extends Mechanism{
     public final Servo servo;

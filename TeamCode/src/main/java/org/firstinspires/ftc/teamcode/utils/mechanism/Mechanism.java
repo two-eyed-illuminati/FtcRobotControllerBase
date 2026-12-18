@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.utils.mechanism;
 
-import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.helpers.Controller;
 
 public abstract class Mechanism {
     public boolean usingCustomController;

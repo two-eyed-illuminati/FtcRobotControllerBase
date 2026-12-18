@@ -3,9 +3,9 @@ package org.firstinspires.ftc.teamcode.utils.mechanism;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 
-import org.firstinspires.ftc.teamcode.utils.Clamp;
-import org.firstinspires.ftc.teamcode.utils.Controller;
-import org.firstinspires.ftc.teamcode.utils.RobotBase;
+import org.firstinspires.ftc.teamcode.utils.helpers.Clamp;
+import org.firstinspires.ftc.teamcode.utils.helpers.Controller;
+import org.firstinspires.ftc.teamcode.utils.helpers.RobotBase;
 
 public class MotorMechanism extends Mechanism implements VoltageDriven{
     public final DcMotorEx motor;

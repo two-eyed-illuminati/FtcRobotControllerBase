@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.utils;
+package org.firstinspires.ftc.teamcode.utils.helpers;
 
 public class Clamp {
     public static double clamp(double val, double min, double max){

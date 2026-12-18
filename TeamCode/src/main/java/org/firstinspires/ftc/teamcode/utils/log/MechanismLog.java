@@ -3,7 +3,7 @@ package org.firstinspires.ftc.teamcode.utils.log;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 
 import org.firstinspires.ftc.teamcode.TeleOp.utils.MechanismFields;
-import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.helpers.Controller;
 import org.firstinspires.ftc.teamcode.utils.mechanism.ContinuousMotorMechanism;
 import org.firstinspires.ftc.teamcode.utils.mechanism.Mechanism;
 import org.firstinspires.ftc.teamcode.utils.mechanism.MotorMechanism;

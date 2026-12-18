@@ -1,6 +1,6 @@
 package org.firstinspires.ftc.teamcode.utils.tuning;
 
-import org.firstinspires.ftc.teamcode.utils.Controller;
+import org.firstinspires.ftc.teamcode.utils.helpers.Controller;
 
 //Hold the relay center with the tuned gains so you can push on the mechanism. Never finishes.
 public class Hold implements Stage {

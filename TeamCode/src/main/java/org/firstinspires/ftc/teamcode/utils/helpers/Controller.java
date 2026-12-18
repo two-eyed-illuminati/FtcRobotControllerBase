@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.utils;
+package org.firstinspires.ftc.teamcode.utils.helpers;
 
 //Feedforward + feedback in volts. Gains come from the "Tune <mechanism>" OpModes.
 public class Controller {
