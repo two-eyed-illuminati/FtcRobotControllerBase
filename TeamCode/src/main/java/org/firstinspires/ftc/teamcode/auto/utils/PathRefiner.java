@@ -88,6 +88,11 @@ public final class PathRefiner {
   private final Pose start;
   private final Pose end;
   private final List<Zone> obstacles;
+  private final ObstacleBounds[] bounds;
+  private final double width = WeaverConfig.PATH_CONFIG.getRobotWidth();
+  private final double height = WeaverConfig.PATH_CONFIG.getRobotHeight();
+  private final double radius = Math.hypot(width, height) / 2;
+  private double checkedX, checkedY, checkedHeading, spare;
   private final PathSimulator simulator = new PathSimulator(SimRobot.create(Constants.foresightConfig));
   private final Set<String> visited = new HashSet<>();
   private double[][][] curves;
@@ -101,6 +106,7 @@ public final class PathRefiner {
     this.start = start;
     this.end = end;
     this.obstacles = obstacles;
+    bounds = ObstacleBounds.prepare(obstacles);
   }
 
   public static RefinedPath refine(Pose start, Pose end, List<Zone> obstacles) {
@@ -130,7 +136,7 @@ public final class PathRefiner {
   }
 
   private void searchGrid(int geometryTrials) {
-    PoseAStar planner = new PoseAStar(end, obstacles);
+    PoseAStar planner = new PoseAStar(end, bounds);
     List<Pose> route = planner.search(start);
     if (route.isEmpty()) {
       System.out.println("  Pose A*: no buffered grid route");
@@ -349,8 +355,12 @@ public final class PathRefiner {
   }
 
   private Record measure(RefinedPath refined) {
+    return measure(refined.encode());
+  }
+
+  private Record measure(String encoded) {
     // Check the rounded geometry the hub receives, including tight clearances.
-    refined = RefinedPath.decode(refined.encode());
+    RefinedPath refined = RefinedPath.decode(encoded);
     Path path = refined.toPath(start, end, obstacles);
     SimResult simulation = simulator.simulateThroughSettling(start, path);
     List<double[]> trace = simulation.samples();
@@ -503,10 +513,11 @@ public final class PathRefiner {
       RefinedPath base = best.path;
       RefinedPath trial = new RefinedPath(base.kind, base.reverse, base.followTangent, base.turn,
         base.turnStart, base.turnEnd, base.freeze, base.offsets, legs);
-      if (!visited.add(trial.encode())) return;
+      String encoded = trial.encode();
+      if (!visited.add(encoded)) return;
       tried++;
       try {
-        consider(measure(trial), change);
+        consider(measure(encoded), change);
       } catch (IllegalArgumentException error) {
         System.out.println("  Skipping " + change + ": " + error.getMessage());
       }
@@ -522,7 +533,16 @@ public final class PathRefiner {
   private boolean clear(double x, double y, double heading, double clearance) {
     if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(heading)) return false;
     if (WeaverConfig.outsideField(x, y, heading)) return false;
-    return WeaverConfig.clearOfObstacles(x, y, heading, obstacles, clearance);
+    if (bounds.length == 0) return true;
+    // Translation plus corner travel bounds the displacement of the whole footprint.
+    double travel = Math.abs(x - checkedX) + Math.abs(y - checkedY) + radius * Math.abs(heading - checkedHeading);
+    if (travel < spare) return true;
+    double distance = ObstacleBounds.distance(bounds, x, y, heading, width, height, clearance + 4, clearance);
+    checkedX = x;
+    checkedY = y;
+    checkedHeading = heading;
+    spare = distance - clearance - 1e-9;
+    return clearance == 0 ? distance > 0 : distance >= clearance;
   }
 
   private double[] flat(int curve) {

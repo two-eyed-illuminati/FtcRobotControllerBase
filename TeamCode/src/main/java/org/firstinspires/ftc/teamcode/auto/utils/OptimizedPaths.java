@@ -80,6 +80,11 @@ public final class OptimizedPaths {
     return route.toPath(start, end, allObstacles);
   }
 
+  static void beginBuild(Optimizer buildOptimizer) {
+    stored = new Properties();
+    optimizer = buildOptimizer;
+  }
+
   static void save(File file) throws IOException {
     if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {
       throw new IOException("Could not create " + file.getParentFile());

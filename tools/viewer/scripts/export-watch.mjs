@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +10,7 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
+import { createInterface } from "node:readline";
 import { homedir, tmpdir } from "node:os";
 import {
   basename,
@@ -18,7 +19,6 @@ import {
   join,
   relative,
   resolve,
-  sep,
 } from "node:path";
 
 import {
@@ -43,7 +43,7 @@ const autoDir = resolve(
   repoRoot,
   "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/auto",
 );
-const mainClass = "org.firstinspires.ftc.teamcode.auto.vis.ExportAutoPath";
+const workerSource = resolve(import.meta.dirname, "ExportWorker.java");
 const sourceRoots = ["TeamCode/src", "FtcRobotController/src"].map((p) =>
   resolve(repoRoot, p),
 );
@@ -56,7 +56,7 @@ const gradleNames = new Set([
   "gradle.properties",
 ]);
 const sourceExtensions = [".java", ".kt", ".xml"];
-const debounceMs = 150;
+const debounceMs = 12;
 
 const env = { ...process.env };
 env.ANDROID_HOME ||= join(homedir(), "Library/Android/sdk");
@@ -96,7 +96,7 @@ function publish(ppFile, tmpPp, output) {
   rmSync(`${ppFile}.error`, { force: true });
   log(`wrote ${ppFile} (${statSync(ppFile).size} bytes)`);
   for (const line of output.split("\n")) {
-    if (/^(Simulated|Sim warning)/.test(line)) log(line);
+    if (/^(Simulated|Sim warning|Timings|Reused route)/.test(line)) log(line);
   }
 }
 
@@ -108,40 +108,25 @@ function reportFailure(ppFile, output) {
   );
 }
 
-function refreshClasspath(ppFile) {
-  const result = run(
-    "./gradlew",
-    ["-q", "-I", printCpScript, ":TeamCode:printExportCp"],
-    "gradle classpath",
-  );
-  const line = result.output.split("\n").find((l) => l.startsWith("CP="));
-  if (!result.ok || !line)
-    return reportFailure(
-      ppFile,
-      `Could not read the export classpath from Gradle.\n${result.output}`,
-    );
-  writeFileSync(classpathCache, line.slice(3));
-  log(`cached classpath: ${line.slice(3).split(delimiter).length} entries`);
-}
-
-function fullGradleExport(name) {
-  const ppFile = ppFileOf(name);
-  mkdirSync(dirname(ppFile), { recursive: true });
-  const tmpPp = `${ppFile}.tmp`;
+function refreshClasspath() {
   const result = run(
     "./gradlew",
     [
-      ":TeamCode:exportAutoPath",
-      `-PppOutput=${tmpPp}`,
-      `-PppClass=${name}`,
       "-q",
+      "-I",
+      printCpScript,
+      ":TeamCode:compileDebugJavaWithJavac",
+      ":TeamCode:printExportCp",
     ],
-    "gradle exportAutoPath",
+    "gradle compile and classpath",
   );
-  if (!result.ok) return reportFailure(ppFile, result.output);
-  publish(ppFile, tmpPp, result.output);
-  rmSync(classesDir, { recursive: true, force: true });
-  refreshClasspath(ppFile);
+  const line = result.output.split("\n").find((l) => l.startsWith("CP="));
+  if (!result.ok || !line)
+    throw new Error(
+      `Could not prepare the export classpath.\n${result.output}`,
+    );
+  writeFileSync(classpathCache, line.slice(3));
+  log(`cached classpath: ${line.slice(3).split(delimiter).length} entries`);
 }
 
 function classpathStaleReason() {
@@ -160,61 +145,88 @@ function classpathStaleReason() {
   return missing ? `classpath entry is missing: ${missing}` : null;
 }
 
-function autoSources() {
-  return readdirSync(autoDir, { recursive: true })
-    .filter((name) => name.endsWith(".java"))
-    .map((name) => join(autoDir, name))
-    .sort();
+let worker;
+let needsGradle = true;
+
+function stopWorker() {
+  worker?.child.kill();
+  worker = undefined;
 }
 
-function fastExport(name) {
-  const ppFile = ppFileOf(name);
+function startWorker() {
   const classpath = readFileSync(classpathCache, "utf8");
-  mkdirSync(classesDir, { recursive: true });
-  const sources = autoSources();
-  const compiled = run(
-    "javac",
-    [
-      "-nowarn",
-      "-proc:none",
-      "-cp",
-      `${classesDir}${delimiter}${classpath}`,
-      "-d",
-      classesDir,
-      ...sources,
-    ],
-    `javac ${sources.length} auto files`,
+  const child = spawn("java", [workerSource, classesDir, classpath], {
+    cwd: repoRoot,
+    env,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const lines = createInterface({ input: child.stdout });
+  child.on("error", (error) => log(`worker failed: ${error.message}`));
+  child.stdin.on("error", (error) =>
+    log(`worker input failed: ${error.message}`),
   );
-  if (!compiled.ok) return reportFailure(ppFile, compiled.output);
-  const tmpPp = `${ppFile}.tmp`;
-  const exported = run(
-    "java",
-    ["-cp", `${classesDir}${delimiter}${classpath}`, mainClass, tmpPp, name],
-    `java ExportAutoPath ${name}`,
-  );
-  if (!exported.ok) return reportFailure(ppFile, exported.output);
-  publish(ppFile, tmpPp, exported.output);
+  return { child, replies: lines[Symbol.asyncIterator]() };
 }
 
-function exportFor(changed, name) {
-  const outsideAuto = [...changed].filter(
+async function exportFor(changed, name) {
+  const ppFile = ppFileOf(name);
+  const tmpPp = `${ppFile}.tmp`;
+  const sharedChange = [...changed].some(
     (file) =>
       file !== selectedMarker &&
-      (!file.startsWith(autoDir + sep) || !file.endsWith(".java")),
+      (dirname(file) !== autoDir ||
+        !file.endsWith(".java") ||
+        !existsSync(file)),
   );
   const stale = classpathStaleReason();
-  if (outsideAuto.length || stale) {
-    const reason = outsideAuto.length
-      ? `changed outside auto/: ${outsideAuto.map((f) => relative(repoRoot, f)).join(", ")}`
-      : stale;
-    log(`full gradle export of ${name} (${reason})`);
-    return fullGradleExport(name);
+  if (needsGradle || sharedChange || stale) {
+    log(
+      `refreshing project: ${stale ?? (needsGradle ? "startup or retry" : "shared source changed")}`,
+    );
+    stopWorker();
+    needsGradle = true;
+    refreshClasspath();
+    needsGradle = false;
   }
-  log(
-    `fast export of ${name} (changed: ${[...changed].map((f) => relative(repoRoot, f)).join(", ")})`,
-  );
-  fastExport(name);
+  if (changed.has(join(autoDir, "AutoBuilder.java"))) stopWorker();
+  rmSync(classesDir, { recursive: true, force: true });
+  mkdirSync(classesDir, { recursive: true });
+  worker ??= startWorker();
+  const sources = readdirSync(autoDir)
+    .filter((file) => file.endsWith(".java"))
+    .map((file) => join(autoDir, file));
+  const started = performance.now();
+  const timeout = setTimeout(() => {
+    log("export timed out; stopping worker");
+    stopWorker();
+  }, COMMAND_TIMEOUT_MS);
+  try {
+    worker.child.stdin.write([name, tmpPp, ...sources].join("\t") + "\n");
+    const { value, done } = await worker.replies.next();
+    if (done || !/^(OK|ERROR) /.test(value)) {
+      stopWorker();
+      throw new Error(
+        "Java export worker stopped unexpectedly. See the viewer terminal.",
+      );
+    }
+    const output = Buffer.from(value.split(" ")[1], "base64").toString();
+    if (value.startsWith("ERROR ")) return reportFailure(ppFile, output);
+    publish(ppFile, tmpPp, output);
+    log(
+      `${name}: ${Math.round(performance.now() - started)} ms from compiler request to publish`,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 }
+
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => process.exit(0));
+}
+process.on("exit", () => {
+  stopWorker();
+  rmSync(classesDir, { recursive: true, force: true });
+});
 
 let pending = new Set();
 let timer;
@@ -226,13 +238,15 @@ function schedule(file) {
   timer = setTimeout(drain, debounceMs);
 }
 
-function exportSelected(changed) {
+async function exportSelected(changed) {
   const name = readSelected(repoRoot);
-  if (!name)
+  if (!name) {
+    needsGradle = true;
     return log("no class with createRoutine in auto/; nothing to export");
+  }
   writeFileSync(exportingMarker, name);
   try {
-    exportFor(changed, name);
+    await exportFor(changed, name);
   } catch (error) {
     reportFailure(ppFileOf(name), String(error?.stack ?? error));
   } finally {
@@ -240,13 +254,13 @@ function exportSelected(changed) {
   }
 }
 
-function drain() {
+async function drain() {
   if (running) return;
   while (pending.size) {
     const batch = pending;
     pending = new Set();
     running = true;
-    exportSelected(batch);
+    await exportSelected(batch);
     running = false;
   }
 }
@@ -279,17 +293,4 @@ for (const dir of gradleDirs) {
   });
 }
 
-log(
-  "initial full gradle export (builds the classes the fast path links against)",
-);
-const initial = readSelected(repoRoot);
-if (initial) {
-  writeFileSync(exportingMarker, initial);
-  try {
-    fullGradleExport(initial);
-  } finally {
-    rmSync(exportingMarker, { force: true });
-  }
-} else {
-  log("no class with createRoutine in auto/; waiting for one");
-}
+schedule(selectedMarker);

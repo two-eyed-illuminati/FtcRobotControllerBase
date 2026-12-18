@@ -1,9 +1,6 @@
 package org.firstinspires.ftc.teamcode.auto.utils;
 
 import com.pedropathing.math.Pose;
-import com.skeletonarmy.marrow.zones.Point;
-import com.skeletonarmy.marrow.zones.PolygonZone;
-import com.skeletonarmy.marrow.zones.Zone;
 
 import org.firstinspires.ftc.teamcode.utils.WeaverConfig;
 
@@ -23,7 +20,7 @@ final class PoseAStar {
   private static final double WIDTH = WeaverConfig.PATH_CONFIG.getRobotWidth();
   private static final double HEIGHT = WeaverConfig.PATH_CONFIG.getRobotHeight();
   private static final double RADIUS = Math.hypot(WIDTH, HEIGHT) / 2;
-  private final List<Zone> obstacles;
+  private final ObstacleBounds[] obstacles;
   private final double clearance = WeaverConfig.PATH_CONFIG.getClearance();
   private final double[] margins = new double[SIDE * SIDE * (WIDTH == HEIGHT ? BINS / 4 : BINS / 2)];
   private final Node[] reached = new Node[SIDE * SIDE * BINS];
@@ -36,33 +33,36 @@ final class PoseAStar {
     final Node parent;
     final double cost;
     final double priority;
+    final double gap;
 
-    Node(Pose pose, int bin, Node parent, double cost, double priority) {
+    Node(Pose pose, int bin, Node parent, double cost, double priority, double gap) {
       this.pose = pose;
       this.bin = bin;
       this.parent = parent;
       this.cost = cost;
       this.priority = priority;
+      this.gap = gap;
     }
   }
 
-  PoseAStar(Pose end, List<Zone> obstacles) {
+  PoseAStar(Pose end, ObstacleBounds[] obstacles) {
     this.end = end;
     this.obstacles = obstacles;
     Arrays.fill(margins, Double.NaN);
   }
 
   private double margin(Pose p) {
+    return margin(p, Double.POSITIVE_INFINITY);
+  }
+
+  private double margin(Pose p, double limit) {
     double cos = Math.abs(Math.cos(p.heading())), sin = Math.abs(Math.sin(p.heading()));
     double gap = Math.min(Math.min(p.x(), WeaverConfig.FIELD_SIZE - p.x()) - (WIDTH * cos + HEIGHT * sin) / 2,
       Math.min(p.y(), WeaverConfig.FIELD_SIZE - p.y()) - (HEIGHT * cos + WIDTH * sin) / 2);
-    if (gap < 0 || obstacles.isEmpty()) return gap;
-    PolygonZone robot = new PolygonZone(new Point(p.x(), p.y()), WIDTH, HEIGHT, p.heading());
-    for (Zone obstacle : obstacles) {
-      gap = Math.min(gap, robot.distanceTo(obstacle) - Math.max(1e-8, clearance));
-      if (gap < 0) break;
-    }
-    return gap;
+    if (gap < 0 || obstacles.length == 0) return gap;
+    double buffer = Math.max(1e-8, clearance);
+    return Math.min(gap, ObstacleBounds.distance(obstacles, p.x(), p.y(), p.heading(), WIDTH, HEIGHT,
+      Math.min(limit, gap) + buffer, buffer) - buffer);
   }
 
   private static double distance(Pose a, Pose b) {
@@ -79,8 +79,11 @@ final class PoseAStar {
 
   private boolean connects(Pose a, Pose b, double pad) {
     int steps = (int) Math.ceil((distance(a, b) + RADIUS * Math.abs(turn(a, b))) / 0.25);
-    for (int i = 1; i < steps; i++) {
-      if (margin(interpolate(a, b, (double) i / steps)) < pad) return false;
+    for (int i = 1; i < steps;) {
+      double spare = margin(interpolate(a, b, (double) i / steps), 4) - pad;
+      if (spare < 0) return false;
+      // Each sample moves every footprint point by at most a quarter inch.
+      i += Math.max(1, (int) (spare / 0.25));
     }
     return true;
   }
@@ -100,23 +103,25 @@ final class PoseAStar {
     if (reached[id] != null && reached[id].cost <= cost) return;
     // The rectangle repeats every half turn, or every quarter turn for a square.
     int cell = id % margins.length;
-    if (Double.isNaN(margins[cell])) margins[cell] = margin(pose);
+    if (Double.isNaN(margins[cell])) margins[cell] = margin(pose, 4);
     double gap = margins[cell];
     if (gap < 0) return;
     double penalty = Math.max(0, 4 - gap);
     cost += penalty * (travel + rotation);
     if (reached[id] != null && reached[id].cost <= cost) return;
-    if (gap < travel + RADIUS * rotation && !connects(from.pose, pose, 0)) return;
+    // Each endpoint covers the part of the edge within its clearance margin.
+    if (gap + from.gap <= travel + RADIUS * rotation + 1e-9 && !connects(from.pose, pose, 0)) return;
     double estimate = distance(pose, end) + TURN_COST * Math.abs(turn(pose, end));
-    reached[id] = new Node(pose, bin, from, cost, cost + estimate);
+    reached[id] = new Node(pose, bin, from, cost, cost + estimate, gap);
     queue.add(reached[id]);
   }
 
   List<Pose> search(Pose start) {
-    if (margin(start) < 0 || margin(end) < 0) return new ArrayList<>();
+    double startGap = margin(start);
+    if (startGap < 0 || margin(end) < 0) return new ArrayList<>();
     if (connects(start, end, 0)) return Arrays.asList(start, end);
     int heading = (int) Math.round(start.heading() / STEP);
-    Node root = new Node(start, heading, null, 0, 0);
+    Node root = new Node(start, heading, null, 0, 0, startGap);
     for (int dx = -1; dx <= 1; dx++) {
       for (int dy = -1; dy <= 1; dy++) {
         visit(root, (int) Math.round(start.x()) + dx, (int) Math.round(start.y()) + dy, heading);

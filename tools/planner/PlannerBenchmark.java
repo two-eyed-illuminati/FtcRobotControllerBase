@@ -16,15 +16,23 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Future;
 
 public final class PlannerBenchmark {
   private static boolean fast;
+  private static final List<Callable<RefinedPath>> jobs = new ArrayList<>();
+  private static final List<Check> checks = new ArrayList<>();
+
+  private interface Check {
+    void verify(RefinedPath result);
+  }
 
   private static Pose pose(double x, double y, double degrees) {
     return new Pose(x, y, Math.toRadians(degrees));
   }
 
-  public static void main(String[] args) {
+  public static void main(String[] args) throws Exception {
     Locale.setDefault(Locale.ROOT);
     if (args.length > 0) WeaverConfig.PATH_CONFIG.clearance(Double.parseDouble(args[0]));
     fast = Arrays.asList(args).contains("fast");
@@ -34,6 +42,7 @@ public final class PlannerBenchmark {
     Pose bottom = pose(94.57, 23.04, 270);
     if (args.length > 1 && args[1].equals("flower")) {
       run("Hive flower", pose(100, 132, 270), bottom, true);
+      benchmark();
       return;
     }
     run("Blocked lane", right, bottom, true);
@@ -50,6 +59,15 @@ public final class PlannerBenchmark {
     run("Right to center", pose(121, 65, 0), pose(72, 45, 270), false);
     run("East shelf", pose(120, 34, 180), pose(87, 116, 90), true);
     run("Cross under", pose(117, 26, 0), pose(24, 23, 180), false);
+    benchmark();
+  }
+
+  private static void benchmark() throws Exception {
+    int workers = OptimizeAutoPaths.workers();
+    long before = System.nanoTime();
+    List<Future<RefinedPath>> results = OptimizeAutoPaths.runBatch(jobs, workers);
+    System.out.printf("BATCH,%d,%d,%.1f%n", workers, jobs.size(), (System.nanoTime() - before) / 1e6);
+    for (int i = 0; i < checks.size(); i++) checks.get(i).verify(results.get(i).get());
   }
 
   private static void run(String name, Pose start, Pose end, boolean blocked) {
@@ -60,10 +78,18 @@ public final class PlannerBenchmark {
         : new PolygonZone(new Point(120, 70), 24, 2));
       obstacles.add(new PolygonZone(new Point(68, 70), 2, 140));
     }
+    double[] elapsed = new double[1];
+    jobs.add(() -> {
+      long before = System.nanoTime();
+      RefinedPath result = fast ? PathRefiner.refineFast(start, end, obstacles) : PathRefiner.refine(start, end, obstacles);
+      elapsed[0] = (System.nanoTime() - before) / 1e6;
+      return result;
+    });
+    checks.add(result -> verify(name, start, end, obstacles, result, elapsed[0]));
+  }
+
+  private static void verify(String name, Pose start, Pose end, List<Zone> obstacles, RefinedPath result, double ms) {
     System.out.println(name + " " + start + " -> " + end);
-    long before = System.nanoTime();
-    RefinedPath result = fast ? PathRefiner.refineFast(start, end, obstacles) : PathRefiner.refine(start, end, obstacles);
-    double ms = (System.nanoTime() - before) / 1e6;
     if (result.kind == RefinedPath.Kind.FALLBACK || result.kind == RefinedPath.Kind.WEAVER) {
       throw new AssertionError("Expected standalone A* for " + name);
     }

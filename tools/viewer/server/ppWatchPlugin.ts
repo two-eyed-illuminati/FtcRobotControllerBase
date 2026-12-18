@@ -15,7 +15,7 @@ import {
 } from "./autos.ts";
 
 const POLL_MS = 150;
-const SETTLE_MS = 80;
+const SETTLE_MS = 10;
 
 export const simFileOf = (file: string) => `${file}.sim.json`;
 
@@ -117,9 +117,15 @@ export function ppWatchPlugin(repoRoot: string): Plugin {
         server.ws.send("autos:update", message);
       };
 
+      const schedulePush = () => {
+        clearTimeout(settle);
+        settle = setTimeout(pushPp, SETTLE_MS);
+      };
+
       const watchFiles = () => {
-        for (const path of watched) unwatchFile(path);
+        if (locked) for (const path of watched) unwatchFile(path);
         watched = [file, `${file}.error`, simFileOf(file)];
+        if (!locked) return;
         for (const path of watched) {
           watchFile(path, { interval: POLL_MS }, (current, previous) => {
             if (
@@ -128,8 +134,7 @@ export function ppWatchPlugin(repoRoot: string): Plugin {
             ) {
               return;
             }
-            clearTimeout(settle);
-            settle = setTimeout(pushPp, SETTLE_MS);
+            schedulePush();
           });
         }
       };
@@ -146,7 +151,7 @@ export function ppWatchPlugin(repoRoot: string): Plugin {
 
       mkdirSync(exportsDir, { recursive: true });
       console.log(
-        `[pp-watch] watching ${file} every ${POLL_MS}ms; autos: ${listAutos(repoRoot).join(", ") || "none"}` +
+        `[pp-watch] watching ${file}; autos: ${listAutos(repoRoot).join(", ") || "none"}` +
           (locked ? " (PP_FILE set, the picker is off)" : ""),
       );
       watchFiles();
@@ -160,7 +165,15 @@ export function ppWatchPlugin(repoRoot: string): Plugin {
         }, SETTLE_MS);
       };
       const dirWatchers = [
-        watch(exportsDir, autosChanged),
+        watch(exportsDir, (_event, name) => {
+          if (
+            !locked &&
+            (!name || watched.includes(resolve(exportsDir, name)))
+          ) {
+            schedulePush();
+          }
+          autosChanged();
+        }),
         watch(autoDir, { recursive: true }, autosChanged),
       ];
 
@@ -194,7 +207,7 @@ export function ppWatchPlugin(repoRoot: string): Plugin {
       });
 
       server.httpServer?.once("close", () => {
-        for (const path of watched) unwatchFile(path);
+        if (locked) for (const path of watched) unwatchFile(path);
         for (const watcher of dirWatchers) watcher.close();
         clearTimeout(settle);
         clearTimeout(changed);

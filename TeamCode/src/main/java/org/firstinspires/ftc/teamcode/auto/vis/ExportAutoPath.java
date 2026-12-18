@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.auto.vis;
 import com.pedropathing.follower.Follower;
 
 import org.firstinspires.ftc.teamcode.auto.AutoBuilder;
+import org.firstinspires.ftc.teamcode.auto.utils.OptimizeAutoPaths;
 import org.firstinspires.ftc.teamcode.auto.utils.OptimizedPaths;
 import org.firstinspires.ftc.teamcode.auto.utils.PathRefiner;
 import org.firstinspires.ftc.teamcode.auto.vis.sim.PathSimulator;
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 // ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew :TeamCode:exportAutoPath --continuous
 // Optional arguments: <output .pp> <class in the auto package, default ExampleAuto>
@@ -32,6 +34,11 @@ public final class ExportAutoPath {
         System.out.println("Exporting " + AUTO_PACKAGE + "." + autoName + " with optimized paths");
         OptimizedPaths.optimizer = PathRefiner::refine;
         export(createRoutine(autoName), output);
+    }
+
+    public static void preview(String autoName, File output, Map<String, String> routes) throws Exception {
+      OptimizeAutoPaths.beginPreview(routes);
+      export(createRoutine(autoName), output);
     }
 
     private static AutoBuilder createRoutine(String autoName) throws Exception {

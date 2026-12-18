@@ -68,14 +68,21 @@ dependencies {
 }
 
 afterEvaluate {
-    def debugRuntimeJars = configurations.debugRuntimeClasspath.incoming.artifactView {
-        attributes {
-            attribute(
-                    Attribute.of("artifactType", String),
-                    "android-classes-jar"
-            )
+    def runtimeJars = { boolean planner ->
+      configurations.debugRuntimeClasspath.incoming.artifactView {
+        // The controller APK embeds APP_BUILD_TIME. Only its transitive SDK jars are needed for planning.
+        if (planner) {
+          componentFilter { id ->
+            !(id instanceof ProjectComponentIdentifier && id.projectPath == ":FtcRobotController")
+          }
         }
-    }.files
+        attributes {
+          attribute(Attribute.of("artifactType", String), "android-classes-jar")
+        }
+      }.files
+    }
+    def debugRuntimeJars = runtimeJars(false)
+    def plannerJars = runtimeJars(true)
 
     tasks.register("exportAutoPath", JavaExec) {
         dependsOn("compileDebugJavaWithJavac")
@@ -96,13 +103,30 @@ afterEvaluate {
 
     def optimizedPathsDir = layout.buildDirectory.dir("generated/optimizedPaths").get().asFile
     def compiledClasses = tasks.named("compileDebugJavaWithJavac").get().destinationDirectory
+    def plannerState = layout.buildDirectory.dir("intermediates/pathOptimizer").get().asFile
+    def modelVersion = new File(plannerState, "model-version")
+    def plannerModel = tasks.register("pathOptimizerModel") {
+      dependsOn("compileDebugJavaWithJavac")
+      inputs.files(plannerJars).withNormalizer(ClasspathNormalizer)
+      inputs.files(compiledClasses.get().asFileTree.matching {
+        exclude "org/firstinspires/ftc/teamcode/auto/*.class"
+      }).withPathSensitivity(PathSensitivity.RELATIVE)
+      inputs.property("javaRuntime", System.getProperty("java.runtime.version"))
+      outputs.file(modelVersion)
+      doLast {
+        plannerState.mkdirs()
+        modelVersion.text = UUID.randomUUID().toString()
+      }
+    }
     def optimizeAutoPaths = tasks.register("optimizeAutoPaths", JavaExec) {
-        dependsOn("compileDebugJavaWithJavac")
-        description = "Optimizes autonomous paths on this computer and packs them into the APK"
-        mainClass = "org.firstinspires.ftc.teamcode.auto.utils.OptimizeAutoPaths"
-        classpath = files(compiledClasses) + debugRuntimeJars
-        args(compiledClasses.get().asFile, new File(optimizedPathsDir, "optimized-paths.properties"))
-        outputs.dir(optimizedPathsDir)
+      dependsOn(plannerModel)
+      inputs.file(modelVersion)
+      localState.register(new File(plannerState, "routes.properties"))
+      description = "Optimizes autonomous paths on this computer and packs them into the APK"
+      mainClass = "org.firstinspires.ftc.teamcode.auto.utils.OptimizeAutoPaths"
+      classpath = files(compiledClasses) + plannerJars
+      args(compiledClasses.get().asFile, new File(optimizedPathsDir, "optimized-paths.properties"), modelVersion)
+      outputs.dir(optimizedPathsDir)
     }
     tasks.named("processDebugJavaRes") { dependsOn(optimizeAutoPaths) }
 

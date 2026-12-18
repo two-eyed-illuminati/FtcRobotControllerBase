@@ -108,10 +108,10 @@ public final class RefinedPath {
     double totalLength = 0;
     for (Curve curve : curves) totalLength += curve.length();
     double[] timeShare = timeShareByProgress(totalLength);
-    double[] tangent = tangentByProgress(curves, totalLength);
+    double[] tangent = followTangent ? tangentByProgress(curves, totalLength) : null;
     double heading = start.heading();
     double endHeading = end.heading();
-    double startTurn = wrapAngle(tangent[0] + (reverse ? Math.PI : 0) - heading);
+    double startTurn = followTangent ? wrapAngle(tangent[0] + (reverse ? Math.PI : 0) - heading) : 0;
 
     Path[] paths = new Path[curves.length];
     double traversed = 0;
@@ -149,20 +149,40 @@ public final class RefinedPath {
       case WEAVER:
         return "weaver " + (reverse ? "reverse" : "forward");
       default:
-        StringBuilder text = kind == Kind.POSES ? new StringBuilder("poses")
-          : new StringBuilder(String.format(Locale.ROOT, "refined %b %b %.4f %.4f %.4f %.4f",
-            followTangent, reverse, turn, turnStart, turnEnd, freeze));
-        for (double offset : offsets) text.append(String.format(Locale.ROOT, " %.4f", offset));
+        StringBuilder text = new StringBuilder(256);
+        if (kind == Kind.POSES) {
+          text.append("poses");
+        } else {
+          text.append("refined ").append(followTangent).append(' ').append(reverse);
+          appendDecimal(text.append(' '), turn, 10000);
+          appendDecimal(text.append(' '), turnStart, 10000);
+          appendDecimal(text.append(' '), turnEnd, 10000);
+          appendDecimal(text.append(' '), freeze, 10000);
+        }
+        for (double offset : offsets) appendDecimal(text.append(' '), offset, 10000);
         text.append(' ');
         for (int i = 0; i < legs.length; i++) {
           if (i > 0) text.append(';');
           for (int j = 0; j < legs[i].length; j++) {
             if (j > 0) text.append(',');
-            text.append(String.format(Locale.ROOT, "%.3f", legs[i][j]));
+            appendDecimal(text, legs[i][j], 1000);
           }
         }
         return text.toString();
     }
+  }
+
+  private static void appendDecimal(StringBuilder text, double value, int scale) {
+    double scaled = Math.abs(value) * scale;
+    // Keep Formatter's decimal rounding at half steps and outside field-sized values.
+    if (!(scaled < 1e9) || Math.abs(scaled - Math.floor(scaled) - 0.5) < 1e-6) {
+      text.append(String.format(Locale.ROOT, scale == 1000 ? "%.3f" : "%.4f", value));
+      return;
+    }
+    if (Double.doubleToLongBits(value) < 0) text.append('-');
+    int rounded = (int) (scaled + 0.5);
+    text.append(rounded / scale).append('.');
+    for (int place = scale / 10; place > 0; place /= 10) text.append(rounded / place % 10);
   }
 
   public static RefinedPath decode(String text) {
